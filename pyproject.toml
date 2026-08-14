@@ -32,7 +32,12 @@ dependencies = [
     "slowapi>=0.1.9,<1",
     "aiosqlite>=0.20,<1",
     "jsonschema>=4.20,<5",
-    "cryptography>=46,<50",
+    # >=50 picks up the fix for PYSEC-2026-3552 (Bleichenbacher oracle in the
+    # PKCS#7 decrypt helpers). Concord does not use PKCS#7 — ai/cipher.py only
+    # imports AESGCM — so the app was not exposed, but the blocking pip-audit
+    # gate flags any vulnerable version in the tree and the old <50 ceiling
+    # excluded the fixed release.
+    "cryptography>=50,<51",
     "defusedxml>=0.7,<1",
 ]
 

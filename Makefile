@@ -1,4 +1,4 @@
-# CrossCtlFrameworks — Copyright © 2026 Colleen Townsend
+# CrossCtlFrameworks — © Strategic Business Systems. All rights reserved.
 .PHONY: help install dev up down logs migrate ingest serve cli test lint typecheck fmt sbom scan clean
 
 PY      ?= python3
