@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # PyInstaller spec for Concord Reader (single-file exe).
-# © 2026 Colleen Townsend. All rights reserved.
+# © Strategic Business Systems. All rights reserved.
 #
 # Build:
 #     pyinstaller concord_reader.spec --clean --noconfirm
