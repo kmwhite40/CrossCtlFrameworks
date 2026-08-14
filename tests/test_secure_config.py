@@ -34,7 +34,14 @@ def test_prod_default_secret_refuses_start() -> None:
 
 
 def test_prod_secure_returns_no_problems() -> None:
-    assert enforce_secure_config(_settings()) == []
+    """A secure production config must not refuse startup.
+
+    The return value is the *non-fatal warnings* list, which is now populated
+    with deployment preconditions (TLS). Problems raise; warnings do not — so
+    the assertion here is that nothing was raised, not that nothing was said.
+    """
+    warnings = enforce_secure_config(_settings())
+    assert all("Refusing to start" not in w for w in warnings)
 
 
 def test_prod_wildcard_cors_refuses_start() -> None:
@@ -60,3 +67,24 @@ def test_env_test_insecure_is_noop() -> None:
         api_cors_origins=["*"],
     )
     assert enforce_secure_config(s) == []
+
+
+def test_non_dev_env_warns_that_tls_is_required() -> None:
+    """SC-8: the Secure-cookie/TLS precondition is surfaced at startup, not silently."""
+    warnings = enforce_secure_config(_settings())
+    assert any("HTTPS" in w for w in warnings), warnings
+
+
+def test_dev_env_emits_no_tls_warning() -> None:
+    """Local work stays quiet — dev cookies are not Secure, so HTTP is fine."""
+    assert enforce_secure_config(_settings(env="dev")) == []
+
+
+def test_open_metrics_is_warned_about() -> None:
+    warnings = enforce_secure_config(_settings(metrics_require_auth=False))
+    assert any("/metrics" in w for w in warnings), warnings
+
+
+def test_secure_defaults_do_not_warn_about_metrics() -> None:
+    warnings = enforce_secure_config(_settings())
+    assert not any("/metrics" in w for w in warnings)

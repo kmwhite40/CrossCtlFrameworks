@@ -256,6 +256,23 @@ def enforce_secure_config(settings: Settings) -> list[str]:
         problems.append("session secret is the insecure default (set CCF_AUTH_SESSION_SECRET)")
     if settings.api_cors_origins == ["*"]:
         problems.append("CORS is wildcard '*' (set CCF_API_CORS_ORIGINS to explicit origins)")
+    # SC-8/SC-23: outside dev, session cookies are issued with Secure, so a
+    # browser will not send them back over plaintext HTTP — login silently
+    # fails in a redirect loop. This is a deployment precondition Concord
+    # cannot verify from inside the process (TLS is normally terminated by an
+    # upstream proxy), so it is surfaced as a startup warning rather than a
+    # hard failure, which would make the app unbootable behind a correct proxy.
+    warnings.append(
+        f"env={env!r}: session cookies are issued with Secure, so Concord must be "
+        "served over HTTPS. Terminate TLS at an upstream proxy/ingress and forward "
+        "X-Forwarded-Proto=https. Over plaintext HTTP, sign-in will fail silently."
+    )
+    if not settings.metrics_require_auth:
+        warnings.append(
+            "CCF_METRICS_REQUIRE_AUTH=false: /metrics is served anonymously and "
+            "discloses route inventory, request volumes and error rates. Ensure it "
+            "is restricted at the network layer."
+        )
     if problems:
         raise RuntimeError(
             f"Refusing to start: insecure configuration for env={env!r}: "
