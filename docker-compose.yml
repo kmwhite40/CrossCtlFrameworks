@@ -1,4 +1,20 @@
-name: ccf
+# Compose project name. Deliberately NOT "ccf".
+#
+# A second, divergent checkout of this product lives at ~/CrossCtlFrameworks
+# (GitHub remote) and IS the deployed stack. Compose derives image names as
+# <project>-<service>, so when both projects were called "ccf" a build here
+# silently overwrote ccf-api:latest and ccf-migrator:latest with THIS line's
+# code. That happened twice: once clobbering the deployed image, and once
+# building the wrong code because `docker compose` walks up the directory tree
+# and found this file from a subdirectory.
+#
+# This copy therefore yields the "ccf" namespace to the deployed line and builds
+# ccf-gitlab-* images instead.
+#
+# NOTE: the published ports below still overlap the deployed stack (8088, 5433),
+# so only one of the two can run at a time. That is intentional — the host ports
+# are referenced by web/landing and the README, and this copy is not deployed.
+name: ccf-gitlab
 
 x-ccf-env: &ccf_env
   CCF_ENV: dev
@@ -11,7 +27,7 @@ x-ccf-env: &ccf_env
 services:
   db:
     image: postgres:16-alpine
-    container_name: ccf-db
+    container_name: ccf-gitlab-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ccf
@@ -27,7 +43,7 @@ services:
 
   migrator:
     build: .
-    container_name: ccf-migrator
+    container_name: ccf-gitlab-migrator
     depends_on:
       db: { condition: service_healthy }
     environment: *ccf_env
@@ -37,7 +53,7 @@ services:
 
   api:
     build: .
-    container_name: ccf-api
+    container_name: ccf-gitlab-api
     depends_on:
       db:       { condition: service_healthy }
       migrator: { condition: service_completed_successfully }
@@ -52,7 +68,7 @@ services:
 
   etl:
     build: .
-    container_name: ccf-etl
+    container_name: ccf-gitlab-etl
     profiles: ["etl"]
     depends_on:
       db:       { condition: service_healthy }
@@ -65,7 +81,7 @@ services:
 
   cli:
     build: .
-    container_name: ccf-cli
+    container_name: ccf-gitlab-cli
     profiles: ["cli"]
     depends_on:
       db: { condition: service_healthy }
@@ -79,7 +95,7 @@ services:
   # `sources-check` records drift (it does not auto-mutate the curated catalog).
   poller:
     build: .
-    container_name: ccf-poller
+    container_name: ccf-gitlab-poller
     profiles: ["poller"]
     depends_on:
       db:       { condition: service_healthy }
