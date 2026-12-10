@@ -153,3 +153,59 @@
   {% endfor %}
 </ul>
 {%- endmacro %}
+
+{#- A coverage waterfall on one 0-100% axis: each row starts where the row
+    above ended, so a bar's length is what that step adds and its right end is
+    the running total. One axis for both readings -- no second scale.
+    `steps`: dicts with control, adds, new_subcategories, cumulative_covered,
+    cumulative_pct. `already`: outcomes covered before the first step (drawn
+    as a neutral row, not a series). `total`: the denominator. -#}
+{% macro cover_steps(steps, total, already=0, scope='', id='') -%}
+{%- set W = 720 -%}{%- set row = 24 -%}{%- set gap = 4 -%}
+{%- set padl = 78 -%}{%- set padr = 112 -%}{%- set padt = 22 -%}
+{%- set plot_w = W - padl - padr -%}
+{%- set rows = steps|length + (1 if already else 0) -%}
+{%- set H = padt + rows * (row + gap) + 4 -%}
+<figure class="viz"{% if id %} id="{{ id }}"{% endif %}>
+  <svg class="viz__svg viz__svg--fit" viewBox="0 0 {{ W }} {{ H }}" role="img"
+       aria-label="Cumulative coverage of {{ total }} {{ scope }} outcomes, one row per control">
+    {% for k in [0, 0.25, 0.5, 0.75, 1] %}
+    {%- set x = padl + plot_w * k -%}
+    <line x1="{{ x }}" x2="{{ x }}" y1="{{ padt - 4 }}" y2="{{ H - 2 }}" class="viz__grid" />
+    <text x="{{ x }}" y="{{ padt - 9 }}" class="viz__tick" text-anchor="middle">{{ (k * 100)|int }}%</text>
+    {% endfor %}
+    {%- set acc = namespace(y=padt, prev=0) -%}
+    {% if already %}
+      {%- set w = plot_w * already / total -%}
+      <rect x="{{ padl }}" y="{{ acc.y }}" width="{{ [w, 2]|max }}" height="{{ row }}" rx="4"
+            fill="color-mix(in srgb, var(--text-muted) 40%, transparent)" class="viz__mark" />
+      <text x="{{ padl - 8 }}" y="{{ acc.y + 16 }}" class="viz__tick" text-anchor="end">Already</text>
+      <text x="{{ padl + w + 8 }}" y="{{ acc.y + 16 }}" class="viz__tick">{{ already }} · {{ (100 * already / total)|round(1) }}%</text>
+      <rect x="0" y="{{ acc.y }}" width="{{ W }}" height="{{ row }}" class="viz__hit" tabindex="0"
+            data-tip="Already covered · {{ already }} of {{ total }} outcomes" />
+      {%- set acc.prev = already -%}{%- set acc.y = acc.y + row + gap -%}
+    {% endif %}
+    {% for s in steps %}
+      {%- set x0 = padl + plot_w * acc.prev / total -%}
+      {%- set w = plot_w * s.adds / total -%}
+      <rect x="{{ x0 }}" y="{{ acc.y }}" width="{{ [w - 2, 2]|max }}" height="{{ row }}" rx="4"
+            fill="var(--series-1)" class="viz__mark" />
+      <text x="{{ padl - 8 }}" y="{{ acc.y + 16 }}" class="viz__tick mono" text-anchor="end">{{ s.control }}</text>
+      <text x="{{ x0 + w + 6 }}" y="{{ acc.y + 16 }}" class="viz__tick">+{{ s.adds }} → {{ s.cumulative_pct }}%</text>
+      <rect x="0" y="{{ acc.y }}" width="{{ W }}" height="{{ row }}" class="viz__hit" tabindex="0"
+            data-tip="{{ s.control }} · adds {{ s.adds }} ({{ s.new_subcategories|join(', ') }}) · {{ s.cumulative_pct }}% of {{ scope }} outcomes" />
+      {%- set acc.prev = s.cumulative_covered -%}{%- set acc.y = acc.y + row + gap -%}
+    {% endfor %}
+  </svg>
+  <details class="viz__table">
+    <summary>View as table</summary>
+    <table class="data">
+      <thead><tr><th scope="col">#</th><th scope="col">Control</th><th scope="col">Adds</th><th scope="col">New outcomes</th><th scope="col">Cumulative</th></tr></thead>
+      <tbody>
+        {% if already %}<tr><td>—</td><th scope="row">Already covered</th><td>{{ already }}</td><td>—</td><td>{{ (100 * already / total)|round(1) }}%</td></tr>{% endif %}
+        {% for s in steps %}<tr><td>{{ loop.index }}</td><th scope="row" class="mono">{{ s.control }}</th><td>{{ s.adds }}</td><td class="mono">{{ s.new_subcategories|join(', ') }}</td><td>{{ s.cumulative_covered }} · {{ s.cumulative_pct }}%</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+</figure>
+{%- endmacro %}

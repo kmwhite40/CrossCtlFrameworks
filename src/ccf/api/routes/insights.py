@@ -8,10 +8,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...analytics import csf_leverage as leverage
+from ...analytics.csf_leverage import CSF_FUNCTIONS
 from ...auth import Principal
 from ...governance import exporter, insights
 from ..auth_deps import get_principal
 from ..deps import get_session
+from .systems import require_system_in_scope
 
 router = APIRouter(prefix="/api", tags=["insights"])
 
@@ -33,6 +36,28 @@ async def unified(
 ) -> dict[str, Any]:
     """Implement-once, satisfy-many: controls ranked by cross-framework coverage."""
     return await insights.unified_controls(session, limit=limit)
+
+
+@router.get("/mappings/csf-leverage")
+async def csf_leverage(
+    function: str | None = Query(None, description="CSF 2.0 function: GV|ID|PR|DE|RS|RC"),
+    system_id: int | None = Query(None),
+    limit: int = Query(15, ge=1, le=200),
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    """Fewest controls reaching the most CSF 2.0 subcategories (greedy set cover).
+
+    With ``system_id``, controls the system already addresses count as covered,
+    so the list is what to do next.
+    """
+    if function is not None and function not in CSF_FUNCTIONS:
+        raise HTTPException(422, f"function must be one of {', '.join(CSF_FUNCTIONS)}")
+    if system_id is not None:
+        await require_system_in_scope(session, system_id, principal)
+    return await leverage.csf_leverage(
+        session, function=function, system_id=system_id, limit=limit
+    )
 
 
 @router.get("/reports/executive")

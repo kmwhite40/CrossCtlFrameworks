@@ -157,6 +157,7 @@ NAV: tuple[Group, ...] = (
             Item("governance", "Continuous Monitoring", "/governance"),
             Item("gaps", "Gap Analysis", "/gaps"),
             Item("coverage", "Mapping Coverage", "/coverage"),
+            Item("csf_leverage", "CSF 2.0 Leverage", "/coverage/csf"),
         ),
     ),
     Group(

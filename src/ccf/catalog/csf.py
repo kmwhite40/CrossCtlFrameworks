@@ -66,6 +66,10 @@ class CsfSubcategory:
     category_title: str
     function_id: str
     function_title: str
+    #: NIST keeps CSF 1.1 ids it dropped as ``status: withdrawn`` stubs, each
+    #: linked to what replaced it. They resolve, but they are not CSF 2.0
+    #: outcomes, and counting them puts the framework at 185 instead of 106.
+    withdrawn: bool = False
 
     @property
     def label(self) -> str:
@@ -136,6 +140,10 @@ def load_csf_catalog(base_dir: Path | None = None) -> CsfCatalog:
                     category_title=ctitle,
                     function_id=fid,
                     function_title=ftitle,
+                    withdrawn=any(
+                        p.get("name") == "status" and p.get("value") == "withdrawn"
+                        for p in sub.get("props", []) or []
+                    ),
                 )
     if not out.subcategories:
         raise OscalManifestError(f"{CSF_CATALOG_FILE} parsed to zero subcategories")

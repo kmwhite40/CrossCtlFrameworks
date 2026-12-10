@@ -121,3 +121,16 @@ def test_the_catalog_is_covered_by_the_integrity_manifest() -> None:
     manifest = json.loads((d / "MANIFEST.json").read_text(encoding="utf-8"))
     assert CSF_CATALOG_FILE in manifest["files"]
     assert len(manifest["files"][CSF_CATALOG_FILE]) == 64  # sha256 hex
+
+
+def test_withdrawn_subcategories_are_marked_not_presented_as_live() -> None:
+    """NIST's catalog keeps 79 CSF 1.1 ids as ``status: withdrawn`` stubs.
+
+    Read as live, they put CSF 2.0 at 185 outcomes instead of 106, and any
+    denominator built on the catalog was 75% too large.
+    """
+    c = load_csf_catalog()
+    active = [s for s in c.subcategories.values() if not s.withdrawn]
+    assert len(active) == 106
+    assert c.get("PR.AC-01").withdrawn
+    assert not c.get("PR.AA-01").withdrawn

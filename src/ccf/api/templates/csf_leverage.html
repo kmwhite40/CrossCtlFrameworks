@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_viz.html" import cover_steps %}
+{% set scope = r.function_name or "CSF 2.0" %}
+{% block title %}CSF 2.0 leverage · Concord{% endblock %}
+{% block heading %}CSF 2.0 leverage{% endblock %}
+{% block subtitle %}<p class="page__subtitle">The fewest NIST 800-53 controls that reach the most NIST CSF 2.0 outcomes. Each control is credited only with outcomes nothing above it already reached.</p>{% endblock %}
+{% block content %}
+
+<section class="card">
+  <div class="card__body">
+    <div class="filters" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <a class="btn btn--sm {% if not function %}btn--primary{% else %}btn--ghost{% endif %}"
+         href="?{% if system %}system_id={{ system.id }}{% endif %}">All functions</a>
+      {% for code, name in functions.items() %}
+      <a class="btn btn--sm {% if code == function %}btn--primary{% else %}btn--ghost{% endif %}"
+         href="?function={{ code }}{% if system %}&amp;system_id={{ system.id }}{% endif %}">{{ name }}</a>
+      {% endfor %}
+    </div>
+    <form method="get" style="display:flex;gap:8px;align-items:center;margin-bottom:16px">
+      {% if function %}<input type="hidden" name="function" value="{{ function }}">{% endif %}
+      <label class="dim" for="csf-system">System</label>
+      <select id="csf-system" name="system_id" onchange="this.form.submit()">
+        <option value="">None (whole catalog)</option>
+        {% for sid, sname in systems %}
+        <option value="{{ sid }}" {% if system and system.id == sid %}selected{% endif %}>{{ sname }}</option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn btn--sm" type="submit">Apply</button></noscript>
+    </form>
+
+    {% if r.mapped_in_scope == 0 %}
+      <p>No CSF 2.0 mappings reach any {{ scope }} outcome yet. Ingest the NIST cross-mapping workbook (<code>ccf ingest</code>) to fill this chart.</p>
+    {% else %}
+      <h2 style="font-size:16px;margin:4px 0 6px">Controls to reach {{ scope }} outcomes{% if system %}, after what {{ system.name }} already addresses{% endif %}</h2>
+      <p style="margin:0 0 12px">
+        {% if r.steps %}
+          {{ r.steps|length }} control{{ '' if r.steps|length == 1 else 's' }} take{{ 's' if r.steps|length == 1 else '' }} coverage to
+          <strong>{{ r.coverage_pct }}% of the {{ r.subcategories_in_scope }} {{ scope }} outcomes</strong>.
+        {% else %}
+          Nothing left to add: every mapped {{ scope }} outcome is already covered ({{ r.coverage_pct }}% of the {{ r.subcategories_in_scope }}).
+        {% endif %}
+        {% if system %}{{ system.name }} already covers {{ r.already_covered }}.{% endif %}
+      </p>
+      {{ cover_steps(r.steps, r.subcategories_in_scope, already=r.already_covered, scope=scope, id="csf-leverage-chart") }}
+      {% if r.unmapped %}
+      <p class="dim" style="margin-top:12px">
+        {{ r.unmapped|length }} {{ scope }} outcome{{ '' if r.unmapped|length == 1 else 's' }} no 800-53 control maps to, so no control here can reach:
+        <span class="mono">{{ r.unmapped|join(', ') }}</span>.
+      </p>
+      {% endif %}
+    {% endif %}
+  </div>
+  <div class="card__footer"><span class="dim">{{ r.note }} Unit: one 800-53 control (assessment-objective rows are folded into their control). Outcomes: the {{ r.subcategories_in_scope }} live subcategories in NIST's CSF 2.0 catalog; withdrawn CSF 1.1 ids are not counted.</span></div>
+</section>
+{% endblock %}
