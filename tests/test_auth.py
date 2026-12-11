@@ -19,7 +19,6 @@ from ccf.auth import (
     sign_session,
     verify_password,
     verify_session,
-    verify_token,
 )
 from ccf.config import get_settings
 from ccf.db import session_scope
@@ -47,16 +46,12 @@ def test_password_hash_roundtrip() -> None:
     assert hash_password("p") != hash_password("p")
 
 
-def test_hash_token_is_one_way_and_verifies() -> None:
+def test_hash_token_is_one_way_and_deterministic() -> None:
     token = new_api_token()
     digest = hash_token(token)
     assert digest != token
     assert len(digest) == 64  # sha256 hex digest
     assert hash_token(token) == digest  # deterministic, no salt — lookup-by-hash needs this
-    assert verify_token(token, digest)
-    assert not verify_token("wrong-token", digest)
-    assert not verify_token(token, None)
-    assert not verify_token("", digest)
 
 
 def test_session_sign_and_verify() -> None:

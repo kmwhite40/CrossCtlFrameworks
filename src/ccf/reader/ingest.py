@@ -7,13 +7,12 @@ Writes directly into the ATTACHed `ccf` database.
 
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 
 import openpyxl
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from ..etl.frameworks import CORE_HEADERS, FRAMEWORKS, classify_header
 
@@ -153,12 +152,3 @@ async def ingest_into_sqlite(engine: AsyncEngine, xlsx_path: Path) -> dict[str, 
     finally:
         wb.close()
     return stats
-
-
-def run_ingest(dsn: str, xlsx_path: Path) -> dict[str, int]:
-    """Synchronous wrapper for the launcher."""
-    engine = create_async_engine(dsn)
-    try:
-        return asyncio.run(ingest_into_sqlite(engine, xlsx_path))
-    finally:
-        asyncio.run(engine.dispose())

@@ -3,9 +3,9 @@
 **What this is, stated first because it is the whole point.** Microsoft publishes
 no 800-53 mapping for Secure Score. Measured against a live GCC High tenant: 417
 control profiles, none with a non-empty ``complianceInformation``, no
-certification of any kind (see ``ccf.posture.attested.securescore_mapping`` and
-the runbook). Every control attribution below is therefore **Concord's own
-claim**, not Microsoft's, and it is labelled as such everywhere it surfaces:
+certification of any kind (see the production-deployment runbook). Every
+control attribution below is therefore **Concord's own claim**, not Microsoft's,
+and it is labelled as such everywhere it surfaces:
 
 * its own ``check_source`` (:data:`CHECK_SOURCE`), never ``platform`` and never
   the provider-attested one;

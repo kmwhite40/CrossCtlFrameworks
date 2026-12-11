@@ -204,7 +204,9 @@ async def test_unauthenticated_refused() -> None:
 
 @pytest.mark.asyncio
 async def test_missing_master_key_returns_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CCF_AI_CREDENTIAL_MASTER_KEY", raising=False)
+    # Empty, not deleted: settings also read `.env`, and a deleted variable falls
+    # through to a key there. An environment variable outranks `.env`.
+    monkeypatch.setenv("CCF_AI_CREDENTIAL_MASTER_KEY", "")
     get_settings.cache_clear()
     _org_id, token = await _org_admin("AiSettings NoKey Org")
     async with _client() as c:
@@ -292,7 +294,9 @@ async def test_missing_master_key_blocks_rotate(monkeypatch: pytest.MonkeyPatch)
             json={"api_key": _KEY_A, "enabled": True},
             headers=_auth(token),
         )
-    monkeypatch.delenv("CCF_AI_CREDENTIAL_MASTER_KEY", raising=False)
+    # Empty, not deleted: settings also read `.env`, and a deleted variable falls
+    # through to a key there. An environment variable outranks `.env`.
+    monkeypatch.setenv("CCF_AI_CREDENTIAL_MASTER_KEY", "")
     get_settings.cache_clear()
     async with _client() as c:
         r = await c.post(

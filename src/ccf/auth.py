@@ -81,13 +81,6 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def verify_token(token: str, stored_hash: str | None) -> bool:
-    """Constant-time check that ``token`` hashes to ``stored_hash``."""
-    if not token or not stored_hash:
-        return False
-    return hmac.compare_digest(hash_token(token), stored_hash)
-
-
 def sign_session(
     user_id: int,
     secret: str,

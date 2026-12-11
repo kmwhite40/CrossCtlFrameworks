@@ -7,12 +7,6 @@ exactly what the read-only UI needs — directly via DDL, portable to SQLite.
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
-
 READER_DDL_SQLITE = [
     # --- Reference layer -----------------------------------------------------
     """CREATE TABLE IF NOT EXISTS frameworks (
@@ -96,19 +90,3 @@ READER_DDL_SQLITE = [
         stats TEXT NOT NULL DEFAULT '{}'
     )""",
 ]
-
-
-async def init_reader_schema(engine: AsyncEngine) -> None:
-    """Create the Reader's SQLite schema if it doesn't exist."""
-    async with engine.begin() as conn:
-        for stmt in READER_DDL_SQLITE:
-            await conn.execute(text(stmt))
-
-
-def default_data_dir() -> Path:
-    """Return %LOCALAPPDATA%/Concord (Windows) or ~/.concord (Unix)."""
-
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    root = Path(base) / ("Concord" if os.name == "nt" else ".concord")
-    root.mkdir(parents=True, exist_ok=True)
-    return root

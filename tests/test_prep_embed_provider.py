@@ -39,9 +39,6 @@ class _FakeEmbedProvider(AIProvider):
     async def generate_structured_output(self, request):  # type: ignore[no-untyped-def]
         raise NotImplementedError
 
-    async def list_supported_models(self):  # type: ignore[no-untyped-def]
-        return []
-
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         return EmbedResponse(
             vectors=[[float(len(text) % 7)] * 1024 for text in request.texts],

@@ -185,13 +185,17 @@ async def test_single_operator_mode_skips_authority_and_sod() -> None:
 
 
 @pytest.mark.asyncio
-async def test_granted_as_reports_the_reviewers_capacity(_auth_enabled: None) -> None:
+async def test_an_isso_approval_cannot_be_spent_as_a_risk_acceptance(
+    _auth_enabled: None,
+) -> None:
     name = "ApprAuthG"
     ids = await _world(name)
     await _submit("poam", ids["poam"], name, ids["org"])
     await _decide("poam", ids["poam"], name, "isso", ids)
     async with session_scope() as s:
-        assert await approvals.granted_as(s, "poam", ids["poam"], ("isso",)) == "isso"
-        assert await approvals.granted_as(
+        assert await approvals.authorized_reviewer(
+            s, "poam", ids["poam"], ("isso",)
+        ) == _email("isso", name)
+        assert await approvals.authorized_reviewer(
             s, "poam", ids["poam"], approvals.RISK_ACCEPTANCE_AUTHORITY
         ) is None

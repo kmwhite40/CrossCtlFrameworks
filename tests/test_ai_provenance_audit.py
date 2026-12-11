@@ -16,10 +16,10 @@ does -- a genuine ``EvidenceVersion`` through all five prep stages, then real
 objective evaluation, then real acceptance -- monkeypatching only the two
 external AI-gateway boundaries both stages actually call:
 ``gateway.generate_structured_resolved`` (both ``ccf.prep.classify`` and
-``ccf.assessment.engine.evaluate`` call this one function, not the plain
-``generate_structured`` -- see ``ccf.ai.gateway.StructuredResult``'s docstring)
-and ``gateway.embed``. Everything else -- screening, classification, retrieval,
-verdicts, provenance recording, acceptance stamping -- runs for real.
+``ccf.assessment.engine.evaluate`` call this one function -- see
+``ccf.ai.gateway.StructuredResult``'s docstring) and ``gateway.embed``.
+Everything else -- screening, classification, retrieval, verdicts,
+provenance recording, acceptance stamping -- runs for real.
 """
 
 from __future__ import annotations

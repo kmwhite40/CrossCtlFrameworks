@@ -91,14 +91,6 @@ def visible_to(item: Item, principal: Any) -> bool:
     return getattr(principal, "role", None) in item.audience
 
 
-def _planned(key: str, label: str, note: str, *nearby: str) -> Item:
-    return Item(key, label, f"/planned/{key}", Status.PLANNED, note, tuple(nearby))
-
-
-def _partial(key: str, label: str, href: str, note: str) -> Item:
-    return Item(key, label, href, Status.PARTIAL, note)
-
-
 NAV: tuple[Group, ...] = (
     Group(
         "command",
@@ -157,6 +149,7 @@ NAV: tuple[Group, ...] = (
             Item("governance", "Continuous Monitoring", "/governance"),
             Item("gaps", "Gap Analysis", "/gaps"),
             Item("coverage", "Mapping Coverage", "/coverage"),
+            Item("csf_leverage", "CSF 2.0 Posture", "/coverage/csf"),
         ),
     ),
     Group(

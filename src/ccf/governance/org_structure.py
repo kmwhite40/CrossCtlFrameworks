@@ -109,10 +109,6 @@ async def org_users(session: AsyncSession, org: int | None) -> list[User]:
     return list((await session.execute(stmt)).scalars())
 
 
-def user_label(user: User | None) -> str | None:
-    return None if user is None else (user.full_name or user.email)
-
-
 # ── Business-unit tree ───────────────────────────────────────────────────────
 
 

@@ -798,6 +798,15 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-r
 /* Charts */
 .viz { margin: 0; }
 .viz__svg { display: block; width: 100%; height: 190px; overflow: visible; }
+/* Height follows the viewBox: for charts whose height grows with their rows. */
+.viz__svg--fit { height: auto; max-width: 760px; }
+.viz__svg--sunburst { height: auto; max-width: 440px; margin: 0 auto; }
+.viz__wedge { stroke: var(--bg-elevated); stroke-width: 1.5; cursor: crosshair; transition: opacity .15s ease; }
+.viz--sunburst svg:hover .viz__wedge--outcome:not(:hover) { opacity: .55; }
+.viz--sunburst .viz__legend { justify-content: center; }
+.viz__ring-label { pointer-events: none; font-size: 10px; }
+.viz__ring-label--strong { fill: var(--text); font-weight: 600; font-size: 11px; }
+.viz__center-big { fill: var(--text); font-size: 22px; font-weight: 650; font-family: var(--font-body); }
 .viz__grid { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .viz__tick { fill: var(--text-muted); font-size: 11px; font-family: var(--font-body); }
 .viz__mark { transition: opacity .15s ease; }

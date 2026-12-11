@@ -24,7 +24,7 @@ every proposal and job state left at its model default, accepts the resulting
 proposal, and renders a real SAR docx from the accepted result -- asserting the
 citation chain and the rendered output at every link, not just the final
 state. The only two things monkeypatched anywhere in this module are the two
-genuine external boundaries: the AI gateway's ``generate_structured`` and
+genuine external boundaries: the AI gateway's ``generate_structured_resolved`` and
 ``embed`` calls, exactly as ``test_prep_pipeline_e2e.py`` does for the prep
 pipeline alone.
 """
@@ -265,17 +265,14 @@ _FAKE_MODEL_NAME = "e2e-fake-model-v1"
 
 
 def _compute_fake_response(prompt: str, purpose: str) -> dict[str, Any]:
-    """Shared logic behind both gateway monkeypatch targets below.
+    """Response logic behind the ``generate_structured_resolved`` stub below.
 
-    Dispatches on ``purpose`` because two entirely different callers are
-    stubbed through it: the prep pipeline's classify stage
-    (``purpose == CLASSIFY_PURPOSE``, via the plain ``generate_structured``)
-    and the assessment engine's own objective evaluation
-    (``purpose == EVALUATE_PURPOSE``, via ``generate_structured_resolved`` --
-    see I2: evaluate_objective now needs the resolved model name back, not
-    just the data, so it calls a different gateway function than classify
-    does). Both echo back exactly what the real prompt offered rather than
-    asserting on any value of their own authority, so a broken handoff in
+    Dispatches on ``purpose`` because two entirely different callers reach
+    that one gateway function: the prep pipeline's classify stage
+    (``purpose == CLASSIFY_PURPOSE``) and the assessment engine's own
+    objective evaluation (``purpose == EVALUATE_PURPOSE``). Both echo back
+    exactly what the real prompt offered rather than asserting on any value
+    of their own authority, so a broken handoff in
     either direction (screen's candidates not reaching classify, or
     retrieval's passages not reaching evaluation) shows up as an empty
     response here, not a hand-picked one.
@@ -312,22 +309,6 @@ def _compute_fake_response(prompt: str, purpose: str) -> dict[str, Any]:
     raise AssertionError(f"unexpected generate_structured purpose: {purpose!r}")
 
 
-async def _fake_generate_structured(
-    session: Any,
-    org_id: int,
-    *,
-    prompt: str,
-    schema: dict[str, Any],
-    purpose: str,
-    system: str | None = None,
-    **kw: Any,
-) -> dict[str, Any]:
-    """Stubs ``gateway.generate_structured`` -- the prep pipeline's classify
-    stage boundary. See ``_compute_fake_response`` for the shared logic.
-    """
-    return _compute_fake_response(prompt, purpose)
-
-
 async def _fake_generate_structured_resolved(
     session: Any,
     org_id: int,
@@ -338,10 +319,8 @@ async def _fake_generate_structured_resolved(
     system: str | None = None,
     **kw: Any,
 ) -> gateway.StructuredResult:
-    """Stubs ``gateway.generate_structured_resolved`` -- the assessment
-    engine's own objective-evaluation boundary (see I2). Only ever called
-    with ``purpose == EVALUATE_PURPOSE`` in this module, but delegates to the
-    same shared logic rather than duplicating it.
+    """Stubs ``gateway.generate_structured_resolved`` -- the boundary both
+    prep classification and objective evaluation cross.
     """
     data = _compute_fake_response(prompt, purpose)
     return gateway.StructuredResult(data=data, model=_FAKE_MODEL_NAME)
@@ -368,7 +347,6 @@ async def test_a_real_assessment_produces_accepted_findings_with_citations(
     )
     version_id = await _evidence_version(org_id, payload, "access-control.txt")
 
-    monkeypatch.setattr(gateway, "generate_structured", _fake_generate_structured)
     monkeypatch.setattr(gateway, "generate_structured_resolved", _fake_generate_structured_resolved)
     monkeypatch.setattr(gateway, "embed", _fake_embed())
 

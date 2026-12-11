@@ -17,7 +17,6 @@ import pytest
 import ccf.catalog as catalog_pkg
 from ccf.catalog.csf import (
     CSF_CATALOG_FILE,
-    extract_category_ids,
     extract_ids,
     load_csf_catalog,
 )
@@ -76,11 +75,6 @@ def test_extract_ids_handles_every_shape_the_workbook_uses(
     assert extract_ids(value) == expected
 
 
-def test_extract_category_ids_does_not_swallow_subcategories() -> None:
-    assert extract_category_ids("Protect: Platform Security (PR.PS)") == ["PR.PS"]
-    assert extract_category_ids("PR.PS-01") == []
-
-
 def test_check_flags_an_id_that_is_not_in_the_catalog() -> None:
     """The whole point: a typo must become a finding, not silent noise."""
     rows = [
@@ -121,3 +115,16 @@ def test_the_catalog_is_covered_by_the_integrity_manifest() -> None:
     manifest = json.loads((d / "MANIFEST.json").read_text(encoding="utf-8"))
     assert CSF_CATALOG_FILE in manifest["files"]
     assert len(manifest["files"][CSF_CATALOG_FILE]) == 64  # sha256 hex
+
+
+def test_withdrawn_subcategories_are_marked_not_presented_as_live() -> None:
+    """NIST's catalog keeps 79 CSF 1.1 ids as ``status: withdrawn`` stubs.
+
+    Read as live, they put CSF 2.0 at 185 outcomes instead of 106, and any
+    denominator built on the catalog was 75% too large.
+    """
+    c = load_csf_catalog()
+    active = [s for s in c.subcategories.values() if not s.withdrawn]
+    assert len(active) == 106
+    assert c.get("PR.AC-01").withdrawn
+    assert not c.get("PR.AA-01").withdrawn

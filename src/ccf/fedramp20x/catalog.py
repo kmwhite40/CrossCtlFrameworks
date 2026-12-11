@@ -138,15 +138,3 @@ async def list_ksis(session: AsyncSession, category: str | None = None) -> list[
     if category:
         stmt = stmt.where(KSI.category == category)
     return list((await session.execute(stmt)).scalars().all())
-
-
-def control_index(ksis: list[KSI]) -> dict[str, list[str]]:
-    """Reverse KSI→control traceability: NIST control id -> [KSI identifiers].
-
-    Answers "which KSIs does this control support?" for the control detail view.
-    """
-    index: dict[str, list[str]] = {}
-    for k in ksis:
-        for cid in list(k.nist_refs or []):
-            index.setdefault(str(cid), []).append(k.identifier)
-    return index

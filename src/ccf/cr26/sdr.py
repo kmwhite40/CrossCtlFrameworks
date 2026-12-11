@@ -297,9 +297,8 @@ def _rendered_controls(
     Deliberately a single pass. ``controls_missing_description`` was once read
     back off the rendered dicts, which made the two structurally impossible to
     desync; splitting the walk moved the rule into two places, and the whole
-    history of this branch is that what can drift, drifts. The two thin
-    wrappers below exist so each half stays separately testable, but
-    :func:`seed_sdr` takes all three from here in one pass.
+    history of this branch is that what can drift, drifts, so :func:`seed_sdr`
+    takes all three from here in one pass.
 
     The two gap lists answer different questions and **deliberately overlap**,
     so an operator reading either one gets a complete answer to it:
@@ -335,24 +334,6 @@ def _rendered_controls(
             control["controlImplementationStatus"] = status
         rendered.append(control)
     return rendered, missing, dropped_parts
-
-
-def render_controls(entries: Sequence[SSPControlEntry]) -> list[dict[str, Any]]:
-    """The SSP's control content in the SDR's shape.
-
-    Neither enum-constrained nor free-text fields follow the docx renderer
-    blindly -- see :func:`_control_implementation_status` for the status and
-    :func:`_implementation_description` for the narrative. ``parameterValues``
-    is always present, including as ``[]``: an empty list of *answered*
-    parameters is a true statement, unlike an empty description.
-    """
-    return _rendered_controls(entries)[0]
-
-
-def _control_gaps(entries: Sequence[SSPControlEntry]) -> tuple[list[str], list[str]]:
-    """``(missing_description, dropped_parts)`` -- see :func:`_rendered_controls`."""
-    _controls, missing, dropped_parts = _rendered_controls(entries)
-    return missing, dropped_parts
 
 
 async def latest_project_id(session: AsyncSession, system_id: int) -> int | None:

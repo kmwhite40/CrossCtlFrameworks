@@ -153,3 +153,118 @@
   {% endfor %}
 </ul>
 {%- endmacro %}
+
+{#- A coverage waterfall on one 0-100% axis: each row starts where the row
+    above ended, so a bar's length is what that step adds and its right end is
+    the running total. One axis for both readings -- no second scale.
+    `steps`: dicts with control, adds, new_subcategories, cumulative_covered,
+    cumulative_pct. `already`: outcomes covered before the first step (drawn
+    as a neutral row, not a series). `total`: the denominator. -#}
+{% macro cover_steps(steps, total, already=0, scope='', id='') -%}
+{%- set W = 720 -%}{%- set row = 24 -%}{%- set gap = 4 -%}
+{%- set padl = 78 -%}{%- set padr = 112 -%}{%- set padt = 22 -%}
+{%- set plot_w = W - padl - padr -%}
+{%- set rows = steps|length + (1 if already else 0) -%}
+{%- set H = padt + rows * (row + gap) + 4 -%}
+<figure class="viz"{% if id %} id="{{ id }}"{% endif %}>
+  <svg class="viz__svg viz__svg--fit" viewBox="0 0 {{ W }} {{ H }}" role="img"
+       aria-label="Cumulative coverage of {{ total }} {{ scope }} outcomes, one row per control">
+    {% for k in [0, 0.25, 0.5, 0.75, 1] %}
+    {%- set x = padl + plot_w * k -%}
+    <line x1="{{ x }}" x2="{{ x }}" y1="{{ padt - 4 }}" y2="{{ H - 2 }}" class="viz__grid" />
+    <text x="{{ x }}" y="{{ padt - 9 }}" class="viz__tick" text-anchor="middle">{{ (k * 100)|int }}%</text>
+    {% endfor %}
+    {%- set acc = namespace(y=padt, prev=0) -%}
+    {% if already %}
+      {%- set w = plot_w * already / total -%}
+      <rect x="{{ padl }}" y="{{ acc.y }}" width="{{ [w, 2]|max }}" height="{{ row }}" rx="4"
+            fill="color-mix(in srgb, var(--text-muted) 40%, transparent)" class="viz__mark" />
+      <text x="{{ padl - 8 }}" y="{{ acc.y + 16 }}" class="viz__tick" text-anchor="end">Already</text>
+      <text x="{{ padl + w + 8 }}" y="{{ acc.y + 16 }}" class="viz__tick">{{ already }} · {{ (100 * already / total)|round(1) }}%</text>
+      <rect x="0" y="{{ acc.y }}" width="{{ W }}" height="{{ row }}" class="viz__hit" tabindex="0"
+            data-tip="Already covered · {{ already }} of {{ total }} outcomes" />
+      {%- set acc.prev = already -%}{%- set acc.y = acc.y + row + gap -%}
+    {% endif %}
+    {% for s in steps %}
+      {%- set x0 = padl + plot_w * acc.prev / total -%}
+      {%- set w = plot_w * s.adds / total -%}
+      <rect x="{{ x0 }}" y="{{ acc.y }}" width="{{ [w - 2, 2]|max }}" height="{{ row }}" rx="4"
+            fill="var(--series-1)" class="viz__mark" />
+      <text x="{{ padl - 8 }}" y="{{ acc.y + 16 }}" class="viz__tick mono" text-anchor="end">{{ s.control }}</text>
+      <text x="{{ x0 + w + 6 }}" y="{{ acc.y + 16 }}" class="viz__tick">+{{ s.adds }} → {{ s.cumulative_pct }}%</text>
+      <rect x="0" y="{{ acc.y }}" width="{{ W }}" height="{{ row }}" class="viz__hit" tabindex="0"
+            data-tip="{{ s.control }} · adds {{ s.adds }} ({{ s.new_subcategories|join(', ') }}) · {{ s.cumulative_pct }}% of {{ scope }} outcomes" />
+      {%- set acc.prev = s.cumulative_covered -%}{%- set acc.y = acc.y + row + gap -%}
+    {% endfor %}
+  </svg>
+  <details class="viz__table">
+    <summary>View as table</summary>
+    <table class="data">
+      <thead><tr><th scope="col">#</th><th scope="col">Control</th><th scope="col">Adds</th><th scope="col">New outcomes</th><th scope="col">Cumulative</th></tr></thead>
+      <tbody>
+        {% if already %}<tr><td>—</td><th scope="row">Already covered</th><td>{{ already }}</td><td>—</td><td>{{ (100 * already / total)|round(1) }}%</td></tr>{% endif %}
+        {% for s in steps %}<tr><td>{{ loop.index }}</td><th scope="row" class="mono">{{ s.control }}</th><td>{{ s.adds }}</td><td class="mono">{{ s.new_subcategories|join(', ') }}</td><td>{{ s.cumulative_covered }} · {{ s.cumulative_pct }}%</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+</figure>
+{%- endmacro %}
+
+
+{#- CSF posture sunburst. ``wedges`` comes from ccf.analytics.csf_sunburst.layout_sunburst,
+    which computes the paths (Jinja has no trigonometry). Only the outer ring carries
+    status; the inner rings are the catalog's hierarchy, in neutral tones. Status is
+    one hue, darker = further along, plus a hatch for "no mapped control", so the
+    order reads without colour and nothing borrows the reserved red/amber. -#}
+{% macro sunburst(wedges, posture, labels, center_big='', center_small='', id='') -%}
+{%- set fills = {
+  'implemented': 'var(--series-1)',
+  'mapped': 'var(--series-1)',
+  'partial': 'color-mix(in srgb, var(--series-1) 50%, var(--bg-elevated))',
+  'not_addressed': 'color-mix(in srgb, var(--text-muted) 30%, var(--bg-elevated))',
+  'no_mapping': 'url(#' ~ id ~ '-hatch)',
+} -%}
+<figure class="viz viz--sunburst"{% if id %} id="{{ id }}"{% endif %}>
+  <svg class="viz__svg viz__svg--sunburst" viewBox="0 0 420 420" role="img"
+       aria-label="CSF 2.0 outcomes by Function and Category: {{ center_big }} {{ center_small }}">
+    <defs>
+      <pattern id="{{ id }}-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="var(--bg-elevated)" />
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" stroke-width="1.4" opacity=".55" />
+      </pattern>
+    </defs>
+    {% for w in wedges %}
+      {%- if w.ring == 'outcome' -%}
+        {%- set fill = fills[w.state] -%}
+      {%- elif w.ring == 'category' -%}
+        {%- set fill = 'color-mix(in srgb, var(--text) 6%, var(--bg-elevated))' -%}
+      {%- else -%}
+        {%- set fill = 'color-mix(in srgb, var(--text) 11%, var(--bg-elevated))' -%}
+      {%- endif -%}
+      <path d="{{ w.d }}" fill="{{ fill }}" class="viz__wedge viz__wedge--{{ w.ring }}" data-tip="{{ w.tip }}" />
+    {% endfor %}
+    {% for w in wedges if w.ring != 'outcome' and (w.end - w.start) >= (12 if w.ring == 'category' else 10) %}
+      <text x="{{ '%.1f'|format(w.xy[0]) }}" y="{{ '%.1f'|format(w.xy[1] + 4) }}" text-anchor="middle"
+            class="viz__tick viz__ring-label{% if w.ring == 'function' %} viz__ring-label--strong{% endif %}">{{ w.label }}</text>
+    {% endfor %}
+    <text x="210" y="{{ 206 if center_small else 214 }}" text-anchor="middle" class="viz__center-big">{{ center_big }}</text>
+    {% if center_small %}<text x="210" y="226" text-anchor="middle" class="viz__tick">{{ center_small }}</text>{% endif %}
+  </svg>
+  <div class="viz__legend">
+    {% for s in posture.states %}
+    <span><i style="background:{{ fills[s] if s != 'no_mapping' else 'repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted) 55%, transparent) 0 1.4px, var(--bg-elevated) 1.4px 4px)' }};{% if s == 'no_mapping' %}outline:1px solid var(--border);{% endif %}"></i>{{ labels[s] }} · {{ posture.counts[s] }}</span>
+    {% endfor %}
+  </div>
+  <details class="viz__table">
+    <summary>View as table</summary>
+    <table class="data">
+      <thead><tr><th scope="col">Outcome</th><th scope="col">Category</th><th scope="col">State</th><th scope="col">Mapped controls</th></tr></thead>
+      <tbody>
+        {% for f in posture.functions %}{% for c in f.categories %}{% for o in c.outcomes %}
+        <tr><th scope="row" class="mono">{{ o.id }}</th><td>{{ c.name }}</td><td>{{ labels[o.state] }}</td><td class="mono">{{ o.controls|join(', ') or '—' }}</td></tr>
+        {% endfor %}{% endfor %}{% endfor %}
+      </tbody>
+    </table>
+  </details>
+</figure>
+{%- endmacro %}

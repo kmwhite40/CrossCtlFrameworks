@@ -103,18 +103,3 @@ async def draft_narrative(
         organization_id=organization_id,
         purpose="ssp_narrative",
     )
-
-
-async def draft_remediation_plan(
-    weakness: str,
-    *,
-    session: AsyncSession | None = None,
-    organization_id: int | None = None,
-) -> str | None:
-    return await generate(
-        f"Draft a POA&M remediation plan (3-5 milestone bullets with rough sequencing) "
-        f"for this weakness:\n{weakness}",
-        session=session,
-        organization_id=organization_id,
-        purpose="poam_remediation",
-    )

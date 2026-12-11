@@ -88,13 +88,6 @@ class WorksheetRowOut(ORMModel):
 # --- Operational layer -------------------------------------------------------
 
 
-class OrganizationOut(ORMModel):
-    id: int
-    name: str
-    description: str | None = None
-    created_at: datetime
-
-
 class SystemOut(ORMModel):
     id: int
     organization_id: int

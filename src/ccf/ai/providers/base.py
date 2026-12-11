@@ -71,12 +71,6 @@ class EmbedResponse:
     input_tokens: int = 0
 
 
-@dataclass(slots=True)
-class ModelDescriptor:
-    id: str
-    label: str = ""
-
-
 class AIProvider(ABC):
     """A vendor adapter constructed with an already-decrypted API key."""
 
@@ -97,9 +91,6 @@ class AIProvider(ABC):
     async def generate_structured_output(
         self, request: StructuredGenerationRequest
     ) -> StructuredGenerationResponse: ...
-
-    @abstractmethod
-    async def list_supported_models(self) -> list[ModelDescriptor]: ...
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         """Embed texts. Overridden only by providers that support it."""

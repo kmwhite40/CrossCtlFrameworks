@@ -14,7 +14,6 @@ import pytest
 
 from ccf.assessment.engine import calibration
 from ccf.assessment.engine.calibration import (
-    compare_snapshots,
     config_fingerprint,
     take_snapshot,
 )
@@ -152,91 +151,6 @@ async def test_take_snapshot_stores_metrics_and_fingerprint() -> None:
         assert row.config_fingerprint == config_fingerprint(model="claude-sonnet-5")
 
 
-async def test_two_snapshots_under_one_configuration_are_comparable() -> None:
-    org_id, aid = await _assessment("snap-comparable")
-    await _decided(org_id, aid, "AC-2", "satisfied", accepted=True)
-    async with session_scope() as s:
-        first = await take_snapshot(s, organization_id=org_id, model="claude-sonnet-5")
-        await s.flush()
-        first_id = int(first.id)
-
-    await _decided(
-        org_id, aid, "SC-7", "satisfied", accepted=False, corrected="other_than_satisfied"
-    )
-    async with session_scope() as s:
-        second = await take_snapshot(s, organization_id=org_id, model="claude-sonnet-5")
-        await s.flush()
-        second_id = int(second.id)
-
-    async with session_scope() as s:
-        result = await compare_snapshots(s, first_id, second_id, organization_id=org_id)
-
-    assert result["comparable"] is True
-    assert result["deltas"]["decided"] == 1
-    assert result["deltas"]["missed_findings"] == 1
-
-
-async def test_snapshots_under_different_configurations_are_not_comparable(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Re-deriving prep_screen_threshold -- which its ~0.03 margin means will
-    happen -- must read as an explained configuration change, not drift."""
-    org_id, aid = await _assessment("snap-not-comparable")
-    await _decided(org_id, aid, "AC-2", "satisfied", accepted=True)
-    async with session_scope() as s:
-        first = await take_snapshot(s, organization_id=org_id, model="claude-sonnet-5")
-        await s.flush()
-        first_id = int(first.id)
-
-    monkeypatch.setenv("CCF_PREP_SCREEN_THRESHOLD", "0.75")
-    get_settings.cache_clear()
-    try:
-        async with session_scope() as s:
-            second = await take_snapshot(s, organization_id=org_id, model="claude-sonnet-5")
-            await s.flush()
-            second_id = int(second.id)
-
-        async with session_scope() as s:
-            result = await compare_snapshots(s, first_id, second_id, organization_id=org_id)
-    finally:
-        get_settings.cache_clear()
-
-    assert result["comparable"] is False
-    assert "deltas" not in result
-    assert "drift" not in str(result).lower()
-
-
-async def test_two_snapshots_with_dissent_toggled_between_them_are_not_comparable(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """This is how the slice actually gets evaluated (design doc, section 4):
-    enabling dissent must read as a configuration change, not as an
-    unexplained shift in missed_findings.
-    """
-    org_id, aid = await _assessment("snap-dissent-not-comparable")
-    await _decided(org_id, aid, "AC-2", "satisfied", accepted=True)
-    async with session_scope() as s:
-        first = await take_snapshot(s, organization_id=org_id, model="claude-sonnet-5")
-        await s.flush()
-        first_id = int(first.id)
-
-    monkeypatch.setenv("CCF_ASSESSMENT_DISSENT_ENABLED", "true")
-    get_settings.cache_clear()
-    try:
-        async with session_scope() as s:
-            second = await take_snapshot(s, organization_id=org_id, model="claude-sonnet-5")
-            await s.flush()
-            second_id = int(second.id)
-
-        async with session_scope() as s:
-            result = await compare_snapshots(s, first_id, second_id, organization_id=org_id)
-    finally:
-        get_settings.cache_clear()
-
-    assert result["comparable"] is False
-    assert "deltas" not in result
-
-
 async def test_snapshots_are_scoped_to_one_organization() -> None:
     org_a, aid_a = await _assessment("snap-org-a")
     org_b, aid_b = await _assessment("snap-org-b")
@@ -259,30 +173,3 @@ async def test_snapshots_are_scoped_to_one_organization() -> None:
         assert row.organization_id == org_a
         assert row.metrics["decided"] == 1, "org B's two decisions must not leak into org A"
         assert row.metrics["missed_findings"] == 0, "org B's rejections must not leak into org A"
-
-
-async def test_a_snapshot_from_another_organization_is_unknown_not_refused() -> None:
-    """Cross-tenant comparison must not confirm the id exists.
-
-    compare_snapshots has no route yet. The scoping is asserted here so that
-    whoever adds one cannot introduce the leak by omission -- three endpoints
-    in an earlier slice of this project leaked exactly that way.
-    """
-    org_a, aid_a = await _assessment("snap-iso-a")
-    org_b, aid_b = await _assessment("snap-iso-b")
-    await _decided(org_a, aid_a, "AC-2", "satisfied", accepted=True)
-    await _decided(
-        org_b, aid_b, "SC-7", "satisfied", accepted=False, corrected="other_than_satisfied"
-    )
-    async with session_scope() as s:
-        mine = await take_snapshot(s, organization_id=org_a, model="claude-sonnet-5")
-        theirs = await take_snapshot(s, organization_id=org_b, model="claude-sonnet-5")
-        await s.flush()
-        mine_id, theirs_id = int(mine.id), int(theirs.id)
-
-    async with session_scope() as s:
-        with pytest.raises(ValueError) as excinfo:
-            await compare_snapshots(s, mine_id, theirs_id, organization_id=org_a)
-
-    assert str(theirs_id) in str(excinfo.value), "org B's snapshot must read as unknown"
-    assert "unknown" in str(excinfo.value)

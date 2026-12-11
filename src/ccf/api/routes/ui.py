@@ -21,6 +21,8 @@ from sqlalchemy.orm import selectinload
 from ... import mfa, onboarding
 from ...ai_actions.provenance import ai_written_poam_ids
 from ...analytics import org_summary
+from ...analytics.csf_leverage import CSF_FUNCTIONS, csf_leverage
+from ...analytics.csf_sunburst import STATE_LABELS, csf_posture, layout_sunburst
 from ...analytics.posture import org_system_subq
 from ...assessment import FINDINGS, seed_assessment_results, summarize_results
 from ...assessment.findings import objective_finding_options
@@ -193,11 +195,6 @@ ONBOARDING_STATE_LABELS: dict[str, str] = {
 
 def _is_htmx(request: Request) -> bool:
     return request.headers.get("hx-request") == "true"
-
-
-def _ctx(**extra: object) -> dict[str, object]:
-    """Inject settings.readonly flag into every UI response."""
-    return {"readonly": get_settings().readonly, **extra}
 
 
 def _principal_org(request: Request) -> int | None:
@@ -1430,6 +1427,49 @@ async def mappings_page(
             "framework": framework or "",
             "frameworks": frameworks,
             "results": results,
+        },
+    )
+
+
+@router.get("/coverage/csf", response_class=HTMLResponse)
+async def csf_leverage_page(
+    request: Request,
+    function: str | None = Query(None),
+    system_id: int | None = Query(None),
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_principal),
+) -> HTMLResponse:
+    """"Bang for your buck": the fewest controls that reach the most CSF 2.0 outcomes.
+
+    With a system, what it already addresses counts as covered, so the chart
+    answers "what next". See ``ccf.analytics.csf_leverage`` for the rules.
+    """
+    if function is not None and function not in CSF_FUNCTIONS:
+        raise HTTPException(422, f"function must be one of {', '.join(CSF_FUNCTIONS)}")
+    system = (
+        await require_system_in_scope(session, system_id, principal)
+        if system_id is not None
+        else None
+    )
+    stmt = select(System.id, System.name).where(System.deleted_at.is_(None)).order_by(System.name)
+    if principal.org_id is not None:
+        stmt = stmt.where(System.organization_id == principal.org_id)
+    systems = (await session.execute(stmt)).all()
+    result = await csf_leverage(session, function=function, system_id=system_id, limit=40)
+    posture = await csf_posture(session, function=function, system_id=system_id)
+    return templates.TemplateResponse(
+        request,
+        "csf_leverage.html",
+        {
+            "active": "csf_leverage",
+            "functions": CSF_FUNCTIONS,
+            "function": function,
+            "system": system,
+            "systems": systems,
+            "r": result,
+            "posture": posture,
+            "wedges": layout_sunburst(posture),
+            "state_labels": STATE_LABELS,
         },
     )
 

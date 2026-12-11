@@ -3,10 +3,9 @@
 The organization becomes one ``SystemComponent`` (type ``service``) and each
 account an ``InventoryItem`` under it, written through ``ccf.boundary.service``
 -- the seam that module was left with "so a future connector mapper can call
-the same functions". Same discipline as ``connectors.puppetdb.sync_inventory``:
-**additive and idempotent, never deletes** (an account missing from one read
-may be truncation or a permission gap, not a closure -- its ``last_seen_at``
-goes cold instead), machine-observed facts refresh, a human's description and
+the same functions". **Additive and idempotent, never deletes** (an account
+missing from one read may be truncation or a permission gap, not a closure --
+its ``last_seen_at`` goes cold instead), machine-observed facts refresh, a human's description and
 extra ``props`` keys survive.
 
 Which system the accounts belong to is an operator's decision recorded on the
