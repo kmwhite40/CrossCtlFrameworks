@@ -22,6 +22,7 @@ from ... import mfa, onboarding
 from ...ai_actions.provenance import ai_written_poam_ids
 from ...analytics import org_summary
 from ...analytics.csf_leverage import CSF_FUNCTIONS, csf_leverage
+from ...analytics.csf_sunburst import STATE_LABELS, csf_posture, layout_sunburst
 from ...analytics.posture import org_system_subq
 from ...assessment import FINDINGS, seed_assessment_results, summarize_results
 from ...assessment.findings import objective_finding_options
@@ -1460,6 +1461,7 @@ async def csf_leverage_page(
         stmt = stmt.where(System.organization_id == principal.org_id)
     systems = (await session.execute(stmt)).all()
     result = await csf_leverage(session, function=function, system_id=system_id, limit=40)
+    posture = await csf_posture(session, function=function, system_id=system_id)
     return templates.TemplateResponse(
         request,
         "csf_leverage.html",
@@ -1470,6 +1472,9 @@ async def csf_leverage_page(
             "system": system,
             "systems": systems,
             "r": result,
+            "posture": posture,
+            "wedges": layout_sunburst(posture),
+            "state_labels": STATE_LABELS,
         },
     )
 

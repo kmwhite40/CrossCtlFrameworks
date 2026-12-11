@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "_viz.html" import cover_steps %}
+{% from "_viz.html" import cover_steps, sunburst %}
 {% set scope = r.function_name or "CSF 2.0" %}
-{% block title %}CSF 2.0 leverage · Concord{% endblock %}
-{% block heading %}CSF 2.0 leverage{% endblock %}
-{% block subtitle %}<p class="page__subtitle">The fewest NIST 800-53 controls that reach the most NIST CSF 2.0 outcomes. Each control is credited only with outcomes nothing above it already reached.</p>{% endblock %}
+{% block title %}CSF 2.0 posture · Concord{% endblock %}
+{% block heading %}CSF 2.0 posture and leverage{% endblock %}
+{% block subtitle %}<p class="page__subtitle">Where a system stands against the NIST CSF 2.0 outcomes, and the fewest NIST 800-53 controls that reach the rest.</p>{% endblock %}
 {% block content %}
 
 <section class="card">
@@ -28,6 +28,32 @@
       <noscript><button class="btn btn--sm" type="submit">Apply</button></noscript>
     </form>
 
+  </div>
+</section>
+
+{% if r.mapped_in_scope %}
+<section class="card">
+  <div class="card__body">
+    <h2 style="font-size:16px;margin:4px 0 6px">{{ scope }} outcomes by {% if posture.function %}category{% else %}function and category{% endif %}{% if system and posture.implementation_records %}, shaded by {{ system.name }}'s implementation records{% endif %}</h2>
+    {%- if system and posture.implementation_records -%}
+      {%- set done = posture.counts.implemented + posture.counts.partial -%}
+      {%- set big = done ~ ' / ' ~ posture.total -%}
+      {%- set small = 'outcomes addressed' -%}
+      <p style="margin:0 0 12px"><strong>{{ done }} of {{ posture.total }} outcomes addressed</strong>: {{ posture.counts.implemented }} implemented or inherited, {{ posture.counts.partial }} partial.</p>
+    {%- else -%}
+      {%- set big = posture.mapped ~ ' / ' ~ posture.total -%}
+      {%- set small = 'have a mapped control' -%}
+      {% if system %}<p style="margin:0 0 12px">{{ system.name }} has no implementation records yet, so this shows only which outcomes an 800-53 control maps to.</p>{% endif %}
+      <p style="margin:0 0 12px"><strong>{{ posture.mapped }} of {{ posture.total }} outcomes with a mapped control</strong>.</p>
+    {%- endif %}
+    {{ sunburst(wedges, posture, state_labels, center_big=big, center_small=small, id="csf-sunburst") }}
+  </div>
+  <div class="card__footer"><span class="dim">{{ posture.note }} Inner ring: CSF Function; middle: Category; outer: one wedge per live outcome, equal size.</span></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card__body">
     {% if r.mapped_in_scope == 0 %}
       <p>No CSF 2.0 mappings reach any {{ scope }} outcome yet. Ingest the NIST cross-mapping workbook (<code>ccf ingest</code>) to fill this chart.</p>
     {% else %}

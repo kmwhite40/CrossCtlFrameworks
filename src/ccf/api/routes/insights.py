@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...analytics import csf_leverage as leverage
+from ...analytics import csf_sunburst as sunburst
 from ...analytics.csf_leverage import CSF_FUNCTIONS
 from ...auth import Principal
 from ...governance import exporter, insights
@@ -58,6 +59,25 @@ async def csf_leverage(
     return await leverage.csf_leverage(
         session, function=function, system_id=system_id, limit=limit
     )
+
+
+@router.get("/mappings/csf-posture")
+async def csf_posture(
+    function: str | None = Query(None, description="CSF 2.0 function: GV|ID|PR|DE|RS|RC"),
+    system_id: int | None = Query(None),
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    """CSF 2.0 outcomes as a Function -> Category -> Outcome tree, each with a state.
+
+    With ``system_id``, an outcome's state is the best implementation status
+    among its mapped controls; without it, whether any control maps to it.
+    """
+    if function is not None and function not in CSF_FUNCTIONS:
+        raise HTTPException(422, f"function must be one of {', '.join(CSF_FUNCTIONS)}")
+    if system_id is not None:
+        await require_system_in_scope(session, system_id, principal)
+    return await sunburst.csf_posture(session, function=function, system_id=system_id)
 
 
 @router.get("/reports/executive")

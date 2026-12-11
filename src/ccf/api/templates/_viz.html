@@ -209,3 +209,62 @@
   </details>
 </figure>
 {%- endmacro %}
+
+
+{#- CSF posture sunburst. ``wedges`` comes from ccf.analytics.csf_sunburst.layout_sunburst,
+    which computes the paths (Jinja has no trigonometry). Only the outer ring carries
+    status; the inner rings are the catalog's hierarchy, in neutral tones. Status is
+    one hue, darker = further along, plus a hatch for "no mapped control", so the
+    order reads without colour and nothing borrows the reserved red/amber. -#}
+{% macro sunburst(wedges, posture, labels, center_big='', center_small='', id='') -%}
+{%- set fills = {
+  'implemented': 'var(--series-1)',
+  'mapped': 'var(--series-1)',
+  'partial': 'color-mix(in srgb, var(--series-1) 50%, var(--bg-elevated))',
+  'not_addressed': 'color-mix(in srgb, var(--text-muted) 30%, var(--bg-elevated))',
+  'no_mapping': 'url(#' ~ id ~ '-hatch)',
+} -%}
+<figure class="viz viz--sunburst"{% if id %} id="{{ id }}"{% endif %}>
+  <svg class="viz__svg viz__svg--sunburst" viewBox="0 0 420 420" role="img"
+       aria-label="CSF 2.0 outcomes by Function and Category: {{ center_big }} {{ center_small }}">
+    <defs>
+      <pattern id="{{ id }}-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="6" height="6" fill="var(--bg-elevated)" />
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" stroke-width="1.4" opacity=".55" />
+      </pattern>
+    </defs>
+    {% for w in wedges %}
+      {%- if w.ring == 'outcome' -%}
+        {%- set fill = fills[w.state] -%}
+      {%- elif w.ring == 'category' -%}
+        {%- set fill = 'color-mix(in srgb, var(--text) 6%, var(--bg-elevated))' -%}
+      {%- else -%}
+        {%- set fill = 'color-mix(in srgb, var(--text) 11%, var(--bg-elevated))' -%}
+      {%- endif -%}
+      <path d="{{ w.d }}" fill="{{ fill }}" class="viz__wedge viz__wedge--{{ w.ring }}" data-tip="{{ w.tip }}" />
+    {% endfor %}
+    {% for w in wedges if w.ring != 'outcome' and (w.end - w.start) >= (12 if w.ring == 'category' else 10) %}
+      <text x="{{ '%.1f'|format(w.xy[0]) }}" y="{{ '%.1f'|format(w.xy[1] + 4) }}" text-anchor="middle"
+            class="viz__tick viz__ring-label{% if w.ring == 'function' %} viz__ring-label--strong{% endif %}">{{ w.label }}</text>
+    {% endfor %}
+    <text x="210" y="{{ 206 if center_small else 214 }}" text-anchor="middle" class="viz__center-big">{{ center_big }}</text>
+    {% if center_small %}<text x="210" y="226" text-anchor="middle" class="viz__tick">{{ center_small }}</text>{% endif %}
+  </svg>
+  <div class="viz__legend">
+    {% for s in posture.states %}
+    <span><i style="background:{{ fills[s] if s != 'no_mapping' else 'repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted) 55%, transparent) 0 1.4px, var(--bg-elevated) 1.4px 4px)' }};{% if s == 'no_mapping' %}outline:1px solid var(--border);{% endif %}"></i>{{ labels[s] }} · {{ posture.counts[s] }}</span>
+    {% endfor %}
+  </div>
+  <details class="viz__table">
+    <summary>View as table</summary>
+    <table class="data">
+      <thead><tr><th scope="col">Outcome</th><th scope="col">Category</th><th scope="col">State</th><th scope="col">Mapped controls</th></tr></thead>
+      <tbody>
+        {% for f in posture.functions %}{% for c in f.categories %}{% for o in c.outcomes %}
+        <tr><th scope="row" class="mono">{{ o.id }}</th><td>{{ c.name }}</td><td>{{ labels[o.state] }}</td><td class="mono">{{ o.controls|join(', ') or '—' }}</td></tr>
+        {% endfor %}{% endfor %}{% endfor %}
+      </tbody>
+    </table>
+  </details>
+</figure>
+{%- endmacro %}
