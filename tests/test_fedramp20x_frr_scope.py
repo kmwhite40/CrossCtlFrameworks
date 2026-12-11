@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from datetime import date
 
 import pytest
 from alembic import command
@@ -134,7 +135,19 @@ async def _system(cls: str | None, path: str | None) -> int:
         return sysm.id
 
 
-async def test_the_sdr_names_hard_requirements_in_force_and_not_yet_authored() -> None:
+async def test_the_sdr_names_hard_requirements_in_force_and_not_yet_authored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Pinned, because "not yet in force" is a fact about a date: the last hard
+    # Class A requirement took effect 2026-12-07, after which the not-yet set is
+    # empty on the real calendar. Patching the module's ``date`` pins both this
+    # test's scope() call and the one seed_sdr makes, which takes no date.
+    class _Pinned(date):
+        @classmethod
+        def today(cls) -> date:
+            return date(2026, 10, 15)
+
+    monkeypatch.setattr(frr_scope, "date", _Pinned)
     sid = await _system("A", "program")
     owed = frr_scope.scope(R, "A", "program")["owed"]
     in_force_hard = {r["id"] for r in owed if r["force"] in frr_scope.HARD and r["in_force"]}
