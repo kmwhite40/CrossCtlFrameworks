@@ -47,7 +47,7 @@ from . import bus
 #: Which system roles may decide an approval of each entity type (an ``admin``
 #: always may). Accepting risk is the AO's decision under RMF, so the gates that
 #: spend an approval on a risk acceptance additionally require it was granted
-#: by the AO (:data:`RISK_ACCEPTANCE_AUTHORITY`, see :func:`granted_as`); a
+#: by the AO (:data:`RISK_ACCEPTANCE_AUTHORITY`, see :func:`authorized_reviewer`); a
 #: POA&M approval the ISSO granted can still close a remediated weakness.
 APPROVAL_AUTHORITY: dict[str, tuple[str, ...]] = {
     "ssp_project": ("issm", "authorizing_official"),
@@ -176,18 +176,6 @@ async def _require_scope(
     if org_id is not None and entity_org is not None and entity_org != org_id:
         raise EntityNotFoundError(f"{entity_type} {entity_id} not found")
     return system_id, entity_org
-
-
-async def granted_as(
-    session: AsyncSession, entity_type: str, entity_id: str | int, roles: tuple[str, ...]
-) -> str | None:
-    """The capacity in which the current approval's reviewer held ``roles``.
-
-    Used by gates that need more than "someone approved": a risk acceptance
-    spent on an ISSO's POA&M approval would let the ISSO accept risk.
-    """
-    found = await _reviewer_acting_as(session, entity_type, entity_id, roles)
-    return found[1] if found is not None else None
 
 
 async def authorized_reviewer(

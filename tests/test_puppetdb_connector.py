@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import httpx
@@ -33,7 +32,7 @@ NODES = [
 class _Fake:
     """Records the requests the connector makes.
 
-    ``node_total``/``fact_total`` set the ``X-Records`` header PuppetDB sends
+    ``node_total`` sets the ``X-Records`` header PuppetDB sends
     when ``include_total=true`` is passed -- ``None`` (the default) omits the
     header entirely, matching a PuppetDB build that doesn't support it and
     leaving truncation undetectable, exactly as before this was added.
@@ -41,14 +40,11 @@ class _Fake:
     """
 
     def __init__(self, *, status: int = 200, nodes: list[dict] | None = None,
-                 facts: list[dict] | None = None, body: Any = None,
-                 node_total: int | None = None, fact_total: int | None = None) -> None:
+                 body: Any = None, node_total: int | None = None) -> None:
         self.status = status
         self.nodes = nodes if nodes is not None else NODES
-        self.facts = facts or []
         self.body = body
         self.node_total = node_total
-        self.fact_total = fact_total
         self.calls: list[tuple[str, dict[str, Any] | None]] = []
         self.client_kwargs: dict[str, Any] = {}
 
@@ -67,11 +63,9 @@ class _Fake:
             return httpx.Response(self.status, request=request)
         if self.body is not None:
             return httpx.Response(200, json=self.body, request=request)
-        is_facts = "/facts" in url
-        resp_body = self.facts if is_facts else self.nodes
-        total = self.fact_total if is_facts else self.node_total
+        total = self.node_total
         resp_headers = {"X-Records": str(total)} if total is not None else {}
-        return httpx.Response(200, json=resp_body, headers=resp_headers, request=request)
+        return httpx.Response(200, json=self.nodes, headers=resp_headers, request=request)
 
 
 def _patch(monkeypatch: pytest.MonkeyPatch, fake: _Fake) -> None:
@@ -298,79 +292,6 @@ async def test_a_puppetdb_without_x_records_is_unaffected(
     _patch(monkeypatch, fake)
     outcomes = await PuppetDbConnector(credential=CRED).scan()
     assert all(o.verdict != "manual_review_required" for o in outcomes)
-
-
-# ── facts ────────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_nodes_with_facts_attaches_only_the_inventory_facts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A PuppetDB fact set runs to hundreds of keys; copying all of them would
-    turn an inventory record into a data dump nobody reads."""
-    fake = _Fake(
-        nodes=[NODES[0]],
-        facts=[
-            {"certname": "web01.acme.gov", "name": "os", "value": "RedHat"},
-            {"certname": "web01.acme.gov", "name": "ipaddress", "value": "10.0.0.5"},
-            {"certname": "web01.acme.gov", "name": "uptime_seconds", "value": 99},
-        ],
-    )
-    _patch(monkeypatch, fake)
-    nodes = await PuppetDbConnector(credential=CRED).nodes_with_facts()
-    assert nodes[0]["facts"] == {"os": "RedHat", "ipaddress": "10.0.0.5"}
-    assert "uptime_seconds" not in nodes[0]["facts"]
-
-
-@pytest.mark.asyncio
-async def test_facts_are_fetched_once_for_the_whole_fleet(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A thousand nodes must not be a thousand round trips."""
-    fake = _Fake(nodes=NODES, facts=[])
-    _patch(monkeypatch, fake)
-    await PuppetDbConnector(credential=CRED).nodes_with_facts()
-    assert len([c for c in fake.calls if "/facts" in c[0]]) == 1
-
-
-@pytest.mark.asyncio
-async def test_nodes_with_facts_is_empty_when_unconfigured() -> None:
-    assert await PuppetDbConnector().nodes_with_facts() == []
-
-
-@pytest.mark.asyncio
-async def test_the_facts_query_is_filtered_server_side(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """IMPORTANT 6: filtering in Python only after pulling every fact is what
-    let the row cap start truncating around 300 nodes -- a real node carries
-    200-500 facts. Filtering server-side means the cap is spent on facts
-    actually worth keeping."""
-    fake = _Fake(nodes=NODES, facts=[])
-    _patch(monkeypatch, fake)
-    await PuppetDbConnector(credential=CRED).nodes_with_facts()
-    _, params = next(c for c in fake.calls if "/facts" in c[0])
-    assert params is not None
-    query = json.loads(params["query"])
-    assert query[:2] == ["in", "name"]
-    assert set(query[2]) == set(puppetdb_mod.INVENTORY_FACTS)
-
-
-@pytest.mark.asyncio
-async def test_nodes_with_facts_refuses_a_truncated_fact_read(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A truncated facts read must never silently populate -- and, on a later
-    sync, overwrite -- props with a partial fact set."""
-    fake = _Fake(
-        nodes=[NODES[0]],
-        facts=[{"certname": "web01.acme.gov", "name": "os", "value": "RedHat"}],
-        fact_total=999_999,
-    )
-    _patch(monkeypatch, fake)
-    with pytest.raises(puppetdb_mod.PuppetDbTruncatedError):
-        await PuppetDbConnector(credential=CRED).nodes_with_facts()
 
 
 # ── base_url validation ──────────────────────────────────────────────────────

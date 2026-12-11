@@ -197,11 +197,6 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("hx-request") == "true"
 
 
-def _ctx(**extra: object) -> dict[str, object]:
-    """Inject settings.readonly flag into every UI response."""
-    return {"readonly": get_settings().readonly, **extra}
-
-
 def _principal_org(request: Request) -> int | None:
     """Organization id to scope UI queries by.
 

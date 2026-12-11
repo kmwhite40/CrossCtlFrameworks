@@ -500,8 +500,8 @@ on the missing tables.
   | with an 800-53 certification | **0** |
   | distinct certification names seen | **0** |
 
-  The last row is the one that settles it. `ccf.posture.attested.securescore_mapping`
-  reports *every* certification name it saw, matched or rejected, precisely so a
+  The last row is the one that settles it. The measurement reported *every*
+  certification name it saw, matched or rejected, precisely so a
   wrong 800-53 matcher cannot be mistaken for absent data — and it saw none at
   all. Microsoft is not publishing ISO, PCI or anything else there either; the
   field is simply unused. (An earlier note here said "200 profiles"; that was a

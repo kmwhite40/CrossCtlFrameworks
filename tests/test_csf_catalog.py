@@ -17,7 +17,6 @@ import pytest
 import ccf.catalog as catalog_pkg
 from ccf.catalog.csf import (
     CSF_CATALOG_FILE,
-    extract_category_ids,
     extract_ids,
     load_csf_catalog,
 )
@@ -74,11 +73,6 @@ def test_extract_ids_handles_every_shape_the_workbook_uses(
     value: str | None, expected: list[str]
 ) -> None:
     assert extract_ids(value) == expected
-
-
-def test_extract_category_ids_does_not_swallow_subcategories() -> None:
-    assert extract_category_ids("Protect: Platform Security (PR.PS)") == ["PR.PS"]
-    assert extract_category_ids("PR.PS-01") == []
 
 
 def test_check_flags_an_id_that_is_not_in_the_catalog() -> None:

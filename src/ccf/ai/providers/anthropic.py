@@ -12,7 +12,6 @@ from .base import (
     CredentialValidationResult,
     GenerateTextRequest,
     GenerateTextResponse,
-    ModelDescriptor,
     ProviderError,
     StructuredGenerationRequest,
     StructuredGenerationResponse,
@@ -107,17 +106,6 @@ class AnthropicProvider(AIProvider):
             input_tokens=text_resp.input_tokens,
             output_tokens=text_resp.output_tokens,
         )
-
-    async def list_supported_models(self) -> list[ModelDescriptor]:
-        async with self._client() as client:
-            resp = await client.get("/v1/models")
-        if resp.status_code != 200:
-            raise ProviderError(f"could not list models (status {resp.status_code})")
-        return [
-            ModelDescriptor(m["id"], m.get("display_name", m["id"]))
-            for m in resp.json().get("data", [])
-            if m.get("id")
-        ]
 
     async def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         try:

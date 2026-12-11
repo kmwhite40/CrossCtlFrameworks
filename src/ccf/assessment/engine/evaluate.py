@@ -315,10 +315,9 @@ async def evaluate_objective(
             ai_action_run_id=ai_run.id if ai_run is not None else None,
         )
 
-    # generate_structured_resolved, not the plain generate_structured: this is
-    # the one call site in the app whose output is persisted with provenance
-    # weight (an AssessmentObjectiveProposal a FedRAMP citation traces back
-    # to), so it needs the resolved model name back, not just the data.
+    # This output is persisted with provenance weight (an
+    # AssessmentObjectiveProposal a FedRAMP citation traces back to), so it
+    # needs the resolved model name back, not just the data.
     prompt = build_prompt(objective.text, units)
     result = await gateway.generate_structured_resolved(
         session,

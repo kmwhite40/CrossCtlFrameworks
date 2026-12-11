@@ -14,7 +14,6 @@ from .base import (
     EmbedResponse,
     GenerateTextRequest,
     GenerateTextResponse,
-    ModelDescriptor,
     ProviderError,
     StructuredGenerationRequest,
     StructuredGenerationResponse,
@@ -113,17 +112,6 @@ class OpenAIProvider(AIProvider):
             input_tokens=int(usage.get("prompt_tokens", 0)),
             output_tokens=int(usage.get("completion_tokens", 0)),
         )
-
-    async def list_supported_models(self) -> list[ModelDescriptor]:
-        async with self._client() as client:
-            resp = await client.get("/v1/models")
-        if resp.status_code != 200:
-            raise ProviderError(f"could not list models (status {resp.status_code})")
-        return [
-            ModelDescriptor(m["id"], m.get("id", ""))
-            for m in resp.json().get("data", [])
-            if m.get("id")
-        ]
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         """Call POST /v1/embeddings and normalise the response.

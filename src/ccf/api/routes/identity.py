@@ -105,31 +105,6 @@ async def _sso_provisioning_org(session: AsyncSession, configured: int | None) -
     )
 
 
-async def _default_org_id(session: AsyncSession) -> int:
-    """The oldest organization, created if the deployment has none.
-
-    **Only the OIDC single-sign-on callback still uses this.** SCIM moved to
-    ``_scim_target_org``, which refuses to guess when a deployment has several
-    organizations, because a deployment-wide SCIM token names no tenant and
-    guessing wrote real users into real tenants on no evidence.
-
-    The SSO callback has the same ambiguity and is deliberately NOT changed
-    here: it decides which organization a *person signing in* is provisioned
-    into, so narrowing it is an authentication change that can lock users out
-    of a working deployment, and it needs its own measurement of who currently
-    lands where. Recorded rather than silently fixed -- the same split the
-    live-capture change drew around control tests.
-    """
-    org = (
-        await session.execute(select(Organization).order_by(Organization.id).limit(1))
-    ).scalar_one_or_none()
-    if org is None:
-        org = Organization(name="Default Organization")
-        session.add(org)
-        await session.flush()
-    return org.id
-
-
 # --- OIDC browser flow -------------------------------------------------------
 
 

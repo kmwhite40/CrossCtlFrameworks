@@ -56,8 +56,7 @@ def _resolved(
     provider: str = "fake-provider",
 ) -> gateway.StructuredResult:
     """Wrap a fake structured-generation payload the way the real gateway's
-    generate_structured_resolved does -- see I2: evaluate_objective calls that
-    function specifically (not the plain generate_structured) so it gets the
+    generate_structured_resolved does -- see I2: evaluate_objective needs the
     resolved model name back, not just the data.
     """
     return gateway.StructuredResult(data=data, model=model, provider=provider)

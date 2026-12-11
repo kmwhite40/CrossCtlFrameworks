@@ -5,12 +5,10 @@ Read-only by design and by scope: the directive asked for an inventory
 resource. Concord's enforcement capability writes through its own gated
 provider protocol, and adding Puppet to that is a separate decision.
 
-Two things are worth reading. ``/pdb/query/v4/nodes`` carries each node's
-``report_timestamp`` and ``latest_report_status``, which together answer
-"is this node managed, and is its declared configuration actually being
-applied" -- see :mod:`ccf.posture.providers.puppetdb`. And node facts populate
-``InventoryItem``, which CM-8 requires and which a configuration-management
-database is usually the most authoritative source for.
+``/pdb/query/v4/nodes`` carries each node's ``report_timestamp`` and
+``latest_report_status``, which together answer "is this node managed, and is
+its declared configuration actually being applied" -- see
+:mod:`ccf.posture.providers.puppetdb`.
 
 ``capture()`` returns ``[]`` deliberately. Puppet facts describe the machine
 (``os``, ``kernel``, ``ipaddress``), not the policy values Concord's ODPs track
@@ -19,36 +17,22 @@ from ``kernel`` to an ODP would be worse than returning nothing, and
 ``ConfigConnector.capture``'s contract already says empty is a legitimate
 answer.
 
-``sync_inventory`` has **no production caller yet, deliberately.** ``scan()``
-and ``capture()`` are both org-scoped the same way every connector is:
-``resolve_credential`` returns one credential per (org, connector) pair, and
-the existing driving routes/scheduler steps (``POST /systems/{id}/scan``,
-``governance.collection.collect_for_org``) either take the target system as
-an explicit argument or don't need one at all. ``sync_inventory`` additionally
-needs a *system*, and nothing in the current data model says which of an
-org's systems a bound PuppetDB credential's nodes belong to -- an org with
-several systems has no existing signal for that mapping, and guessing (e.g.
-"the org's first system") would silently mis-file every node for an org with
-more than one. Wiring this properly is a real, separable decision (a
-connector-to-system binding, most likely) rather than a bug fix, so it is
-left unwired here rather than picking an answer under this fix's scope. The
-function itself, and its tests, are exercised directly.
+Node facts are not written to ``InventoryItem``. Doing so needs a *system*,
+and nothing in the data model says which of an org's systems a bound PuppetDB
+credential's nodes belong to; guessing (e.g. "the org's first system") would
+mis-file every node for an org with more than one. That needs a
+connector-to-system binding first.
 """
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..boundary import service as boundary
 from ..logging import get_logger
-from ..models import InventoryItem
 from ..posture.providers import puppetdb as pdb_checks
 from ..posture.types import CheckOutcome, PostureCheck, ResourceFinding
 from .base import CapturedParameter, ConfigConnector
@@ -102,26 +86,6 @@ def _validate_base_url(url: str) -> None:
         raise PuppetDbConfigError(
             f"puppetdb base_url must not carry a path, query, or fragment: {url!r}"
         )
-
-#: Facts worth pulling onto an inventory row. Deliberately a short list: a
-#: PuppetDB fact set runs to hundreds of keys, and copying all of them into
-#: ``props`` would turn an inventory record into a data dump nobody reads.
-INVENTORY_FACTS = (
-    "os",
-    "osfamily",
-    "operatingsystem",
-    "operatingsystemrelease",
-    "kernel",
-    "kernelrelease",
-    "fqdn",
-    "ipaddress",
-    "virtual",
-    "is_virtual",
-    "serialnumber",
-    "manufacturer",
-    "productname",
-)
-
 
 class PuppetDbConnector(ConfigConnector):
     key = "puppetdb"
@@ -342,167 +306,3 @@ class PuppetDbConnector(ConfigConnector):
                 ),
             ),
         )
-
-    async def nodes_with_facts(self) -> list[dict[str, Any]]:
-        """Every node, with the subset of facts an inventory row needs.
-
-        Facts are fetched once for the whole fleet and grouped in memory rather
-        than per node: a thousand nodes would otherwise be a thousand round
-        trips, and PuppetDB's fact query already supports returning them all.
-
-        The facts query is filtered server-side to :data:`INVENTORY_FACTS` --
-        a real node carries 200-500 facts, and pulling all of them just to
-        discard everything but ~13 known names in Python is what let the row
-        cap (previously ``MAX_NODES * 20``) start truncating around 300
-        nodes. Filtered, the theoretical ceiling is one row per node per
-        tracked fact, so the same ``MAX_NODES``-derived cap now covers a
-        fleet twenty times larger -- and :meth:`_get_bounded` still raises
-        rather than silently truncating if even that is exceeded.
-        """
-        if not self.is_configured():
-            return []
-        fact_limit = self.MAX_NODES * len(INVENTORY_FACTS)
-        async with httpx.AsyncClient(timeout=120.0, follow_redirects=False) as client:
-            nodes = await self._get_bounded(
-                client, "/pdb/query/v4/nodes", limit=self.MAX_NODES
-            )
-            facts = await self._get_bounded(
-                client,
-                "/pdb/query/v4/facts",
-                limit=fact_limit,
-                params={"query": json.dumps(["in", "name", list(INVENTORY_FACTS)])},
-            )
-        by_node: dict[str, dict[str, Any]] = {}
-        for fact in facts:
-            name = fact.get("name")
-            if name not in INVENTORY_FACTS:
-                continue
-            certname = fact.get("certname")
-            if isinstance(certname, str) and certname:
-                by_node.setdefault(certname, {})[str(name)] = fact.get("value")
-        return [
-            {**node, "facts": by_node.get(str(node.get("certname")), {})}
-            for node in nodes
-        ]
-
-
-#: Puppet's ``virtual`` fact names the hypervisor for a guest and reports
-#: ``physical`` for bare metal, so "is it virtual" is "is it anything else".
-_PHYSICAL_VIRTUAL_FACTS = frozenset({"physical", "", "none"})
-
-#: Facts mapped onto first-class inventory columns rather than left in ``props``.
-#: Everything else stays in ``props`` so the columns keep their meaning.
-_COLUMN_FACTS = {
-    "ipaddress": "ip_address",
-    "operatingsystemrelease": "version",
-    "serialnumber": "serial_number",
-    "manufacturer": "vendor_name",
-    "productname": "model",
-}
-
-
-def _inventory_fields(node: dict[str, Any]) -> dict[str, Any]:
-    """The machine-observed half of an inventory row for one node.
-
-    Deliberately excludes ``description`` and ``asset_type`` beyond a default:
-    those are a human's characterisation of the asset, and a sync that
-    overwrote them every run would make the inventory unusable for the people
-    maintaining it.
-    """
-    certname = str(node.get("certname") or "")
-    facts: dict[str, Any] = dict(node.get("facts") or {})
-    fields: dict[str, Any] = {
-        "hostname": certname,
-        "props": facts,
-        "last_seen_at": datetime.now(UTC),
-    }
-    for fact, column in _COLUMN_FACTS.items():
-        value = facts.get(fact)
-        if value not in (None, ""):
-            fields[column] = str(value)
-    virtual = facts.get("virtual", facts.get("is_virtual"))
-    if virtual is not None:
-        if isinstance(virtual, bool):
-            fields["virtual"] = virtual
-        else:
-            fields["virtual"] = str(virtual).lower() not in _PHYSICAL_VIRTUAL_FACTS
-    return fields
-
-
-async def sync_inventory(
-    session: AsyncSession,
-    connector: PuppetDbConnector,
-    *,
-    system_id: int,
-    org_id: int,
-) -> dict[str, int]:
-    """Reconcile PuppetDB nodes into this system's ``InventoryItem`` rows.
-
-    **Additive and idempotent, and it never deletes.** A node missing from a
-    query was decommissioned, moved out of the queried scope, *or the query
-    silently truncated* -- and the third case is indistinguishable from the
-    first two at the API boundary. So a vanished node keeps its row and its
-    ``last_seen_at`` goes cold, which is the signal; deleting the row would
-    destroy it. This is the same distinction drawn for a ``disappeared``
-    resource in posture drift.
-
-    Writes go through :mod:`ccf.boundary.service`, which sets
-    ``organization_id`` and ``system_id`` server-side -- the property worth
-    reusing rather than writing ``InventoryItem`` directly.
-
-    A human's ``source`` and ``description`` survive a sync. Machine-observed
-    facts are refreshed; a person's characterisation of the asset is not
-    overwritten, the same discipline ``_upsert_generated_test`` applies to
-    human-edited control-test fields.
-    """
-    result = {"seen": 0, "created": 0, "updated": 0}
-    if not connector.is_configured():
-        return result
-
-    nodes = await connector.nodes_with_facts()
-    existing = {
-        row.asset_id: row
-        for row in (
-            await session.execute(
-                select(InventoryItem).where(InventoryItem.system_id == system_id)
-            )
-        )
-        .scalars()
-        .all()
-    }
-
-    for node in nodes:
-        certname = str(node.get("certname") or "")
-        if not certname:
-            # A row keyed on nothing cannot be matched on a later sync, so it
-            # would duplicate on every run.
-            log.warning("connector.puppetdb.node_without_certname")
-            continue
-        result["seen"] += 1
-        fields = _inventory_fields(node)
-        row = existing.get(certname)
-        if row is None:
-            await boundary.create_inventory_item(
-                session,
-                system_id=system_id,
-                org_id=org_id,
-                data={
-                    "asset_id": certname,
-                    "asset_type": "hardware",
-                    "source": connector.key,
-                    **fields,
-                },
-            )
-            result["created"] += 1
-            continue
-        # Merge into props rather than replace it wholesale: a human can add
-        # their own keys to an existing row's props (asset tags, a ticket
-        # reference, anything this connector doesn't itself track), and a
-        # sync that overwrote the whole dict with only the machine-observed
-        # facts would silently discard them on the very next run.
-        merged_fields = {**fields, "props": {**(row.props or {}), **fields["props"]}}
-        await boundary.update_inventory_item(session, item_id=row.id, data=merged_fields)
-        result["updated"] += 1
-
-    log.info("connector.puppetdb.inventory_synced", system_id=system_id, **result)
-    return result

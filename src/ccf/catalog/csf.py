@@ -51,9 +51,6 @@ CSF_CATALOG_FILE = "NIST_CSF_v2.0_catalog.json"
 # inside prose ("...see PR.AT-01: Personnel...") without catching a longer token.
 _ID_RE = re.compile(r"\b([A-Z]{2}\.[A-Z]{2}-\d{2})\b")
 
-# Category ids are the same without the numeric suffix: ``GV.OC``.
-_CATEGORY_RE = re.compile(r"\b([A-Z]{2}\.[A-Z]{2})\b(?!-\d)")
-
 
 @dataclass(frozen=True)
 class CsfSubcategory:
@@ -90,11 +87,6 @@ class CsfCatalog:
 
     def has(self, cid: str) -> bool:
         return cid.upper() in self.subcategories
-
-    def is_known(self, cid: str) -> bool:
-        """True for a real subcategory, category or function id."""
-        c = cid.upper()
-        return c in self.subcategories or c in self.categories or c in self.functions
 
 
 def _part_prose(node: dict[str, Any], name: str) -> str:
@@ -162,15 +154,5 @@ def extract_ids(value: str | None) -> list[str]:
         return []
     seen: dict[str, None] = {}
     for m in _ID_RE.finditer(value.upper()):
-        seen.setdefault(m.group(1), None)
-    return list(seen)
-
-
-def extract_category_ids(value: str | None) -> list[str]:
-    """Pull CSF *category* ids (``GV.OC``) out of a value, excluding subcategories."""
-    if not value:
-        return []
-    seen: dict[str, None] = {}
-    for m in _CATEGORY_RE.finditer(value.upper()):
         seen.setdefault(m.group(1), None)
     return list(seen)

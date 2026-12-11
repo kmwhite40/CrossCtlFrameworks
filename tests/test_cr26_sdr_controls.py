@@ -9,14 +9,15 @@ disagree about the same control.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any
 
 from ccf.cr26 import sdr as sdr_module
 from ccf.cr26.sdr import (
-    _control_gaps,
     _implementation_status_enum,
+    _rendered_controls,
     latest_project_id,
-    render_controls,
 )
 from ccf.cr26.validation import schema_path
 from ccf.db import session_scope
@@ -26,6 +27,17 @@ from ccf.ssp.completeness import (
     _ODP_PLACEHOLDER_TOKENS,
     is_draft_or_placeholder,
 )
+
+
+def render_controls(entries: Sequence[SSPControlEntry]) -> list[dict[str, Any]]:
+    """The rendered controls, from the same pass :func:`sdr.seed_sdr` uses."""
+    return _rendered_controls(entries)[0]
+
+
+def _control_gaps(entries: Sequence[SSPControlEntry]) -> tuple[list[str], list[str]]:
+    """``(missing_description, dropped_parts)`` from that same pass."""
+    _controls, missing, dropped = _rendered_controls(entries)
+    return missing, dropped
 
 
 def _entry(**kw: object) -> SSPControlEntry:
