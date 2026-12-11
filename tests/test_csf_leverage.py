@@ -130,12 +130,35 @@ _SEQ = itertools.count()
 
 
 async def _seed_mapping(rows: list[tuple[str, str, str]]) -> None:
+    """Insert mapping rows the way ingest does: each carries its classified framework.
+
+    A row with no framework is not something ingest writes, and it breaks
+    ``apply_reclassification`` for every later test that shares the database.
+    """
     from sqlalchemy import select  # noqa: PLC0415
 
     from ccf.db import session_scope  # noqa: PLC0415
-    from ccf.models import Control, FrameworkMapping  # noqa: PLC0415
+    from ccf.etl.frameworks import FRAMEWORKS, classify_header  # noqa: PLC0415
+    from ccf.models import Control, Framework, FrameworkMapping  # noqa: PLC0415
 
+    specs = {f.code: f for f in FRAMEWORKS}
     async with session_scope() as s:
+
+        async def framework_id(column: str) -> int:
+            code = classify_header(column)
+            assert code is not None, f"{column!r} is a core header, not a crosswalk"
+            found = (
+                await s.execute(select(Framework).where(Framework.code == code))
+            ).scalar_one_or_none()
+            if found is None:
+                spec = specs[code]
+                found = Framework(
+                    code=code, name=spec.name, family=spec.family, description=spec.description
+                )
+                s.add(found)
+                await s.flush()
+            return found.id
+
         for identifier, column, value in rows:
             control = (
                 await s.execute(select(Control).where(Control.identifier == identifier))
@@ -144,7 +167,14 @@ async def _seed_mapping(rows: list[tuple[str, str, str]]) -> None:
                 control = Control(identifier=identifier)
                 s.add(control)
                 await s.flush()
-            s.add(FrameworkMapping(control_id=control.id, column_key=column, value=value))
+            s.add(
+                FrameworkMapping(
+                    control_id=control.id,
+                    framework_id=await framework_id(column),
+                    column_key=column,
+                    value=value,
+                )
+            )
 
 
 @pytestmark_db
