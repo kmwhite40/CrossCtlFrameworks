@@ -1,5 +1,5 @@
 # CrossCtlFrameworks — © Strategic Business Systems. All rights reserved.
-.PHONY: help install dev up down logs migrate ingest serve cli test lint typecheck fmt sbom scan clean prep-worker assessment-worker
+.PHONY: help install dev secrets up down logs migrate ingest serve cli test lint typecheck fmt sbom scan clean prep-worker assessment-worker
 
 PY      ?= python3
 COMPOSE ?= docker compose
@@ -13,6 +13,9 @@ install: ## Create .venv and install the package (editable) with dev extras
 	. .venv/bin/activate && pip install -U pip && pip install -e ".[dev]"
 
 dev: install migrate ingest serve ## Full local bootstrap
+
+secrets: ## Write the secrets compose requires into .env (adds missing ones only; never prints them)
+	$(PY) deploy/dev-secrets.py .env
 
 up: ## Bring up db + migrator + api
 	$(COMPOSE) up -d db migrator api

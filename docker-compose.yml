@@ -9,8 +9,11 @@ name: ccf
 
 x-ccf-env: &ccf_env
   CCF_ENV: dev
-  CCF_DATABASE_URL: postgresql+asyncpg://ccf:ccf@db:5432/ccf
-  CCF_DATABASE_URL_SYNC: postgresql+psycopg://ccf:ccf@db:5432/ccf
+  # No defaults for secrets in this file: the repository is public, so any
+  # value written here is a published credential. Compose refuses to start
+  # until they are set -- `make secrets` writes random ones into .env.
+  CCF_DATABASE_URL: postgresql+asyncpg://ccf:${CCF_DB_PASSWORD:?run `make secrets` to create .env}@db:5432/ccf
+  CCF_DATABASE_URL_SYNC: postgresql+psycopg://ccf:${CCF_DB_PASSWORD:?run `make secrets` to create .env}@db:5432/ccf
   CCF_LOG_LEVEL: INFO
   CCF_LOG_JSON: "false"
   CCF_WORKBOOK_PATH: /data/NIST Cross Mappings Rev. 1.1.xlsx
@@ -20,20 +23,23 @@ x-ccf-env: &ccf_env
   # org_id None, which the connector and AI settings pages now refuse -- a
   # credential is bound to an organization and there is nothing to bind it to.
   #
-  # The session secret is a DEV-ONLY default and is overridable from the
-  # environment. `enforce_secure_config` refuses to start production with it,
-  # so this cannot silently become a deployed value.
+  # The session secret signs login cookies. It is required, not defaulted:
+  # with the old published default, anyone who could reach the port could mint
+  # an admin session. `enforce_secure_config` only guards non-dev environments,
+  # and this stack runs as dev.
   CCF_AUTH_ENABLED: "true"
-  CCF_AUTH_SESSION_SECRET: ${CCF_AUTH_SESSION_SECRET:-dev-only-not-for-any-deployment}
+  CCF_AUTH_SESSION_SECRET: ${CCF_AUTH_SESSION_SECRET:?run `make secrets` to create .env}
 
   # Envelope key for stored connector, AI and MFA secrets. Without it the
   # cipher fails closed and no credential can be saved at all -- correct, but
   # it made the connector settings page unusable in this stack.
   #
-  # DEV-ONLY and overridable. Changing it makes every credential already
-  # stored under the old key unreadable: rotate with `ccf keys rewrap` rather
-  # than editing this in place (see ccf.ai.rotation).
-  CCF_AI_CREDENTIAL_MASTER_KEY: ${CCF_AI_CREDENTIAL_MASTER_KEY:-dev-only-master-key-32-chars-xx}
+  # Required, not defaulted. Changing it makes every credential already
+  # stored under the old key unreadable: rotate by putting the outgoing key in
+  # CCF_AI_CREDENTIAL_PREVIOUS_KEYS and running `ccf keys-rewrap`
+  # (docs/runbooks/credential-key-rotation.md), never by editing it in place.
+  CCF_AI_CREDENTIAL_MASTER_KEY: ${CCF_AI_CREDENTIAL_MASTER_KEY:?run `make secrets` to create .env}
+  CCF_AI_CREDENTIAL_PREVIOUS_KEYS: ${CCF_AI_CREDENTIAL_PREVIOUS_KEYS:-[]}
 
   # Slack/Teams alert delivery. On the anchor, so api, worker and event-worker
   # all agree: the api decides to queue an alert from these, and the
@@ -50,9 +56,13 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ccf
-      POSTGRES_PASSWORD: ccf
+      # Read only when the volume is first initialized. To change it on an
+      # existing volume, ALTER USER ccf PASSWORD inside the db first.
+      POSTGRES_PASSWORD: ${CCF_DB_PASSWORD:?run `make secrets` to create .env}
       POSTGRES_DB: ccf
-    ports: ["5433:5432"]
+    # Loopback only. A bare "5433:5432" publishes on every interface, which put
+    # this database on the LAN. Widen deliberately, never by default.
+    ports: ["127.0.0.1:5433:5432"]
     volumes: ["ccf_pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ccf -d ccf"]
@@ -113,7 +123,9 @@ services:
       # this makes live provider API calls on a timer. The first cycle runs 15s
       # after boot and then every `CCF_SCHEDULER_INTERVAL_HOURS` (default 24).
       CCF_SCHEDULER_ENABLED: "true"
-    ports: ["8088:8000"]
+    # Loopback only, as for the db. Put a TLS reverse proxy in front to serve
+    # anyone else.
+    ports: ["127.0.0.1:8088:8000"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
       interval: 10s

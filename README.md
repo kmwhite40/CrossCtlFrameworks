@@ -307,17 +307,25 @@ tests/                   unit + integration (Postgres required)
 ### Docker (recommended)
 
 ```sh
+make secrets                      # once: random session secret, master key, DB password into .env
 docker compose up -d --build      # builds image, starts db, runs migrator, starts api
 ```
+
+> `docker-compose.yml` has no default secrets and refuses to start without
+> them, because a default in a public repository is a published credential.
+> Keep `.env` (it is gitignored) and back up `CCF_AI_CREDENTIAL_MASTER_KEY`
+> with the database: a dump restored without its key has every stored
+> credential unreadable.
 
 Then open:
 
 - App:   http://localhost:8088   (landing → dashboard)
 - Docs:  http://localhost:8088/docs
 
-> Host ports: the API is published on **8088** (→ container 8000) and Postgres
-> on **5433** (→ 5432). Change the `ports:` lines in `docker-compose.yml` if
-> either is taken.
+> Host ports: the API is published on **127.0.0.1:8088** (→ container 8000)
+> and Postgres on **127.0.0.1:5433** (→ 5432), loopback only. Change the
+> `ports:` lines in `docker-compose.yml` if either is taken; serve other hosts
+> through a TLS reverse proxy rather than by widening the bind.
 >
 > Postgres runs as `pgvector/pgvector:pg16` (a drop-in replacement for stock
 > PG16 that adds the `vector` extension), not the plain `postgres` image —
